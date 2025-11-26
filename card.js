@@ -1,18 +1,24 @@
+// card.js
 export class Card {
     constructor(suit, rank) {
         this.suit = suit;
         this.rank = rank;
 
-        this.stringID = "" + this.rank + this.suit;
-        if ([1, 11, 12, 13].includes(rank)) {
-            let bank = { 1: "A", 11: "J", 12: "Q", 13: "K" }
-            this.stringID = bank[rank] + this.suit;
+        // readable id used for printing (A/J/Q/K, FS, build pile placeholders)
+        if (rank === -1) {
+            this.stringID = "FS";
+        } else if (rank === 0) {
+            this.stringID = ` ${suit}`; // build pile placeholder
+        } else if ([1, 11, 12, 13].includes(rank)) {
+            const bank = { 1: "A", 11: "J", 12: "Q", 13: "K" };
+            this.stringID = `${bank[rank]}${suit}`;
+        } else {
+            this.stringID = `${rank}${suit}`;
         }
-        if (rank == -1) this.stringID = "FS" // free space
-        if (rank == 0) this.stringID = " " + suit; // build pile
 
+        // colorize red suits for console output
         if (this.isRed()) {
-            this.stringID = "\x1b[31m" + this.stringID + "\x1b[0m";
+            this.stringID = `\x1b[31m${this.stringID}\x1b[0m`;
         }
     }
 
@@ -21,23 +27,20 @@ export class Card {
     }
 
     isRed() {
-        return this.suit == 'H' || this.suit == 'D';
+        return this.suit === "H" || this.suit === "D";
     }
 
-    // return true if this card can cover the given card or game space in the tableau
+    // can this card be placed onto `other` in the tableau?
     covers(other) {
-        // special case: free space in tableau
-        if (other.rank == -1) return true;
-        // special case: a free ace spot
-        if (other.rank == 0 && this.rank == 1
-            && other.suit == this.suit) return true;
+        // a free space
+        if (other.rank === -1) return true;
 
-        // general case
-        return (this.isRed() != other.isRed()) && (this.rank == other.rank - 1)
+        // normal case: alternate colors and rank is one less
+        return this.isRed() !== other.isRed() && this.rank === other.rank - 1;
     }
 
-    // return true if this card can lie on top of the given card in the build pile
+    // can this card go onto the build pile (same suit, rank +1)?
     buildsOn(other) {
-        return this.suit == other.suit && this.rank == other.rank + 1;
+        return this.suit === other.suit && this.rank === other.rank + 1;
     }
 }
