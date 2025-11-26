@@ -14,8 +14,8 @@ async function gameloop() {
     let moveset = b.possibleMoves();
 
     while (moveset.length) {
-        for (const m of moveset) {
-            console.log(m.toString());
+        for (const [i, m] of moveset.entries()) {
+            console.log("" + (i + 1) + ". " + m.toString());
         }
         let userMove = await rl.question("Next Move?\t");
 

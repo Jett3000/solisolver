@@ -34,11 +34,16 @@ export class Board {
         this.deckSlot = new Stack([new Card('FS', -1)]) // special limited free space
     }
 
+
+    // possible moves refactor
+
     possibleMoves() {
         // tpyes of moves: 
         // tableau to build pile, draw pile to build pile,
         // draw pile to tableau stack, tableau stack to tableasu stack,
-        // tableau stack to free space, draw pile to free space, reveal more cards
+        // tableau stack to free space, draw pile to free space, 
+        // deck slot to build piles, deckslot to tableau,
+        // reveal more cards
         var moves = [];
         var destinations = [];
 
@@ -48,13 +53,12 @@ export class Board {
         }
 
         // check lowest card of each uncovered stack for build pile moves
-        for (const col of this.columns) {
-            if (!col.length) continue;
-            let lowestCard = col[col.
-                length - 1].lowCard();
+        for (const [i, col] of this.columns.entries()) {
+            if (!col.length || col[0].cards[0].rank == -1) continue;
+            let lowestCard = col[col.length - 1].lowCard();
             for (const dest of destinations) {
-                if (lowestCard.buildsOn(dest.highCard())) {
-                    moves.push(new Move('depo', col[col.length - 1], dest))
+                if (lowestCard.buildsOn(dest.lowCard())) { // using lowcard bc build piles are inverted. srry.
+                    moves.push(new Move('depo', col[col.length - 1], dest, i))
                 }
             }
         }
@@ -73,7 +77,7 @@ export class Board {
         // replace destinations with each tableau columns' lowest stack, ignore free spaces for now
         destinations = [];
         for (const col of this.columns) {
-            if (col.length > 0) {
+            if (col.length > 0 && col[0].cards[0].rank != -1) {
                 const bottomStack = col[col.length - 1];
                 destinations.push(bottomStack);
             }
@@ -98,9 +102,9 @@ export class Board {
                 }
             }
         }
-        // intra-tableau move search complete
+        // intra-tableau stack combinations search complete
 
-        // replace destinations with free spaces in tableau
+        // clear destinations and replace with free spaces in tableau
         destinations = [];
         for (const col of this.columns) {
             if (col.length == 1 && col[0].cards[0].rank == -1) {
@@ -108,22 +112,43 @@ export class Board {
             }
         }
         // check each column's last stack for moves to free spaces
-        for (const col of this.columns) {
+        for (const [i, col] of this.columns.entries()) {
             if (col.length == 1 && col[0].cards[0].rank == -1) continue; // skip empty columns
             let moveableStack = col[col.length - 1]
             for (const dest of destinations) {
                 // no conditional as stacks can always move into these free spaces
-                moves.push(new Move('fill', moveableStack, dest));
+                moves.push(new Move('fill', moveableStack, dest, i));
             }
         }
+        // intra-tableau free spaces search complete
+
+        // check lowest card in each tableau column for moves to deck slot
+        if (this.deck.length == 0 && this.deckSlot.lowCard().rank == -1) {
+            let dest = this.deckSlot;
+            for (const [index, col] of this.columns.entries()) {
+                if (col[0].cards[0].rank == -1) continue; // skip free space columns
+                let lowestCard = col[col.length - 1].lowCard();
+                moves.push(new Move('bank', col[col.length - 1], dest, index))
+            }
+        }
+
         // check draw pile for moves to free spaces and deck slot
         if (this.drawpile.length) {
             for (const dest of destinations) {
-                moves.push(new Move('fill', this.drawpile[this.drawpile.length - 1], dest));
+                moves.push(new Move('draw', this.drawpile[this.drawpile.length - 1], dest));
             }
 
             if (this.deck.length == 0 && this.deckSlot.lowCard().rank == -1) {
-                moves.push(new Move('fill', this.drawpile[this.drawpile.length - 1], this.deckSlot));
+                moves.push(new Move('draw', this.drawpile[this.drawpile.length - 1], this.deckSlot));
+            }
+        }
+
+        // check deck slot for moves to build piles, tableau stacks, and free spaces
+        if (this.deckSlot.cards[0].rank != -1) {
+            let deckCard = this.deckSlot.cards[0];
+            for (const bp of this.buildpiles) {
+                // todo
+
             }
         }
 
@@ -147,14 +172,15 @@ export class Board {
             }
             case 'draw': { // move the top drawpile stack (always one card) to the target stack
                 // add the target stack to it's destination 
-                move.destination.addStack(move.stack);
+                move.dest.addStack(move.stack);
                 // pop the draw pile to cleanup
                 this.drawpile.pop();
                 return;
             }
+            case 'fill':
             case 'move': { // move a stack in the tableau to a destination
                 // append target stack to destination stack
-                move.destination.addStack(move.stack);
+                move.dest.addStack(move.stack);
                 // remove target stack from tableau column
                 this.columns[move.data].pop();
                 // if deleting target stack empties column, populate with a free space stack
@@ -163,14 +189,22 @@ export class Board {
                 }
                 return;
             }
-            case 'depo': { // move a single card to a destination
+            case 'bank':
+            case 'depo': { // move a single card from the tableau to a destination
                 // append target stack's lowCard to destination stack
-                move.destination.addCard(move.stack.cards.pop());
-                // if popping the lowCard empties stack, populate with a free space card
-                move.stack.addCard(new Card('FS', -1))
+                move.dest.addCard(move.stack.cards.pop());
+                // handle case where depo'ing card empties stack
+                if (move.stack.cards.length == 0) {
+                    if (this.columns[move.data].length == 1) { // card was the only card in column
+                        this.columns[move.data][0].addCard(new Card('FS', -1));
+                    } else { // card's empty stack needs to be removed
+                        this.columns[move.data].pop();
+                    }
+                }
                 return;
             }
         }
+        console.log("couldnt handle move: " + move);
     }
 
 
@@ -257,9 +291,6 @@ export class Board {
             console.log(string);
         }
         console.log();
-        console.log("largest stack is " + maxStack + " | " + maxStackContents);
-        console.log();
-
     }
 
 
@@ -283,6 +314,10 @@ class Stack {
         this.cards = cards;
     }
 
+    toString() {
+        return this.cards.join(',')
+    }
+
     highCard() {
         return this.cards[0];
     }
@@ -292,7 +327,7 @@ class Stack {
     }
 
     addCard(card) {
-        this.addStack([card])
+        this.addStack(new Stack([card]))
     }
 
     addStack(other) {
@@ -309,18 +344,26 @@ class Stack {
 
 
 
-
+// represents a move in the game
+// type: 
+// stack: the stack to either move, or extract a card from to move
+// dest:  the destination to move the stack or card to
+// data:  contextual data for move types | 
+//      "move" > target's column index
+//      
 class Move {
-    constructor(type, stack, destination, data = null) {
+    constructor(type, stack, dest, data = null) {
         this.type = type;
         this.stack = stack;
-        this.destination = destination;
+        this.dest = dest;
         this.data = data;
     }
 
     toString() {
-        if (this.stack || this.destination) {
-            return this.type + " | " + this.stack.highCard() + " onto " + this.destination.lowCard();
+        if (this.type == 'depo' || this.type == 'bank') {
+            return this.type + " | " + this.stack.lowCard() + " onto " + this.dest.lowCard();
+        } else if (this.stack || this.dest) {
+            return this.type + " | " + this.stack.highCard() + " onto " + this.dest.lowCard();
         } else {
             return this.type;
         }
