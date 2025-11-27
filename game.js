@@ -5,47 +5,46 @@ import { Board, Move } from "./board.js";
 import { Card, Stack } from "./card.js"
 import { log } from "node:console";
 
-
-
-
 const rl = readline.createInterface({ input, output });
-
-function aceInStacks(cardStacks) {
-    let cardsSeen = 0;
-    for (const stack of cardStacks) {
-        for (const card of stack.cards) {
-            if (card.rank == 1) return 10 - cardsSeen;
-        }
-    }
-    return 0;
-}
 
 // ---------------------------------------------
 // RULE DEFINITIONS
 // ---------------------------------------------
 const RULES = [
-
     // ===== add to build pile =====
-
     {
         sourceTypes: ["tableau"],
         destTypes: ["buildpile"],
         condition: (src, dest) =>
             src.stack.lowCard().buildsOn(dest.stack.lowCard()),
         create: (board, src, dest) => new Move(
-            "depo",
+            "tab→depo",
+            `deposit ${src.stack.lowCard()} to build pile`, // each move needs a human readable sentence
             board,
             (board) => {
-                board.cols[src.columnIndex].cards.pop()
+                if (src.stack.cards.length > 1) {
+                    board.buildpiles[dest.pileIndex].addCard(board.columns[src.columnIndex][board.columns[src.columnIndex].length - 1].cards.pop());
+                } else {
+                    board.buildpiles[dest.pileIndex].addStack(board.columns[src.columnIndex].pop())
+                    // handle case where this creates a free space
+                    if (src.onlyStackFlag) {
+                        board.columns[src.columnIndex] = [new Stack([new Card('FS', -1)])]
+                    }
+                }
             }),
     },
-
     {
         sourceTypes: ["drawpile"],
         destTypes: ["buildpile"],
         condition: (src, dest) =>
             src.stack.lowCard().buildsOn(dest.stack.lowCard()),
-        create: (src, dest) => new Move("draw", src.stack, dest.stack, 100)
+        create: (board, src, dest) => new Move(
+            "draw→depo",
+            `draw ${src.stack.lowCard()} to build pile`,
+            board,
+            (board) => {
+                board.buildpiles[dest.pileIndex].addStack(board.drawpile.pop());
+            }),
     },
 
     {
@@ -53,7 +52,14 @@ const RULES = [
         destTypes: ["buildpile"],
         condition: (src, dest) =>
             src.stack.lowCard().buildsOn(dest.stack.lowCard()),
-        create: (src, dest) => new Move("depo", src.stack, dest.stack, 100, src.columnIndex)
+        create: (board, src, dest) => new Move(
+            "bank→depo",
+            `free ${src.stack.lowCard()} to build pile`,
+            board,
+            (board) => {
+                board.buildpiles[dest.pileIndex].addStack(board.deckSlot);
+                board.resetDeckSlot();
+            }),
     },
 
     // ===== move stacks from within the tableau =====
@@ -64,23 +70,56 @@ const RULES = [
         condition: (src, dest) =>
             src.stack.highCard().covers(dest.stack.lowCard()) &&
             src.stack.highCard().rank !== 1, // no ace moves
-        create: (src, dest) => new Move("move", src.stack, dest.stack, (src.onlyStackFlag ? 90 : 65) + aceInStacks(src.columnContents), src.columnIndex)
+        create: (board, src, dest) => new Move(
+            "growstack",
+            `move ${src.stack.highCard()} onto ${dest.stack.lowCard()} \t| ${src.columnIndex} → ${dest.columnIndex}`,
+            board,
+            (board) => {
+                let targetStack = board.columns[dest.columnIndex][board.columns[dest.columnIndex].length - 1];
+
+                targetStack.addStack(board.columns[src.columnIndex].pop())
+                // handle case where this creates a free space (moves the only stack of any size off the column)
+                if (board.columns[src.columnIndex].length == 0) {
+                    board.columns[src.columnIndex].push(new Stack([new Card('FS', -1)]))
+                }
+            }),
     },
 
     {
         sourceTypes: ["tableau"],
         destTypes: ["freespace"],
-        condition: (src, dest) => src.onlyStackFlag ? false : true,
-        create: (src, dest) => new Move("fill", src.stack, dest.stack, src.stack.cards[0].rank + (src.freeSpaces > 1 ? 30 : 0) + aceInStacks(src.columnContents), src.columnIndex)
+        condition: (src, dest) => src.onlyStackFlag ? false : true, // block pointless FS to FS moves
+        create: (board, src, dest) => new Move(
+            "uncover",
+            `shift ${src.stack.highCard()}, uncovers ${src.columnContents[src.columnContents.length - 2].lowCard()}`,
+            board,
+            (board) => {
+                board.columns[dest.columnIndex] = [board.columns[src.columnIndex].pop()]
+            }),
     },
 
     // ===== bank cards in the deck slot =====
 
     {
-        sourceTypes: ["tableau", "buildpile"],
+        sourceTypes: ["tableau"],
         destTypes: ["deckSlot"],
         condition: (src, dest) => true,
-        create: (src, dest) => new Move("bank", src.stack, dest.stack, (src.onlyStackFlag && src.stack.cards.length == 1 && src.stack.cards[0].rank > 1) ? 50 : 10, src.columnIndex)
+        create: (board, src, dest) => new Move(
+            "bank",
+            `bank ${src.stack.lowCard()} in deckslot`,
+            board,
+            (board) => {
+                if (src.stack.cards.length > 1) {
+                    board.deckSlot = new Stack([board.columns[src.columnIndex][board.columns[src.columnIndex].length - 1].cards.pop()])
+                } else {
+                    board.deckSlot = new Stack([board.columns[src.columnIndex].pop()])
+                    // handle case where this creates a free space
+                    if (src.onlyStackFlag) {
+                        board.columns[src.columnIndex] = [new Stack([new Card('FS', -1)])]
+                    }
+                }
+            }
+        )
     },
 
     // ===== draw from the top of the draw pile =====
@@ -90,14 +129,43 @@ const RULES = [
         destTypes: ["tableau"],
         condition: (src, dest) =>
             src.stack.lowCard().covers(dest.stack.lowCard()),
-        create: (src, dest) => new Move("draw", src.stack, dest.stack, 40 + (13 - src.stack.cards[0].rank))
+        create: (board, src, dest) => new Move(
+            "draw",
+            `draw ${src.stack.lowCard()} onto ${dest.stack.lowCard()}`,
+            board,
+            (board) => {
+                board.columns[dest.columnIndex][board.columns[dest.columnIndex].length - 1].addStack(board.drawpile.pop());
+            }
+        )
     },
 
     {
         sourceTypes: ["drawpile"],
-        destTypes: ["freespace", "deckSlot"],
+        destTypes: ["freespace"],
         condition: () => true,
-        create: (src, dest) => new Move("draw", src.stack, dest.stack, 10)
+        create: (board, src, dest) => new Move(
+            "draw→fs",
+            `draw ${src.stack.lowCard()} to free space in column ${dest.columnIndex + 1}`,
+            board,
+            (board) => {
+                board.columns[dest.columnIndex][0] = board.drawpile.pop();
+            }
+        )
+    },
+
+
+    {
+        sourceTypes: ["drawpile"],
+        destTypes: ["deckSlot"],
+        condition: () => true,
+        create: (board, src, dest) => new Move(
+            "draw→bank",
+            `draw to deckslot`,
+            board,
+            (board) => {
+                board.deckSlot = board.drawpile.pop()
+            }
+        )
     },
 
     // ===== move cards out of the deck slot =====
@@ -107,22 +175,40 @@ const RULES = [
         destTypes: ["tableau"],
         condition: (src, dest) =>
             src.stack.lowCard().covers(dest.stack.lowCard()),
-        create: (src, dest) => new Move("free", src.stack, dest.stack, 80),
-
+        create: (board, src, dest) => new Move(
+            "growstacks",
+            `free ${src.stack.lowCard()} onto ${dest.stack.lowCard()}`,
+            board,
+            (board) => {
+                board.columns[dest.columnIndex].addStack(board.deckSlot);
+                board.resetDeckSlot();
+            }
+        )
     },
-
     {
         sourceTypes: ["deckSlot"],
         destTypes: ["freespace"],
         condition: () => true,
-        create: (src, dest) => new Move("free", src.stack, dest.stack, 5),
-
+        create: (board, src, dest) => new Move(
+            "bank→fs",
+            `free ${src.stack.lowCard()} onto column ${dest.columnIndex + 1}`,
+            board,
+            (board) => {
+                board.columns[dest.columnIndex][0] = board.deckSlot;
+                board.resetDeckSlot();
+            }
+        )
     },
 ];
 
 // Special rule — reveal from deck
-const REVEAL_RULE = board =>
-    board.deck.length > 0 ? [new Move("reveal")] : [];
+const ADD_REVEAL_RULE = board =>
+    board.deck.length > 0 ? [new Move("reveal", "reveal", board, (board) => {
+        let cardCount = 3;
+        while (cardCount--) {
+            board.drawpile.push(new Stack([board.deck.pop()]));
+        }
+    })] : [];
 
 async function gameloop() {
     let board = new Board();
@@ -178,11 +264,6 @@ gameloop().catch((err) => {
 // returns list of moveable stacks
 function generateSources(board) {
     const sources = [];
-
-    // 1) Reveal move
-    if (board.deck.length > 0) {
-        sources.push({ type: "reveal" }); // special non-stack action
-    }
 
     // 2) Deckslot as source (if card present)
     if (board.deckSlot.cards[0].rank !== -1) {
@@ -242,7 +323,7 @@ function generateDestinations(board) {
         destinations.push({
             type: "buildpile",
             stack: pile, // existing full stack
-            index: i
+            pileIndex: i
         });
     });
 
@@ -281,20 +362,27 @@ export function generateMoves(board) {
     const sources = generateSources(board);
     const destinations = generateDestinations(board);
 
-    const moves = [...REVEAL_RULE(board)];
+    const moves = [...ADD_REVEAL_RULE(board)];
     if (moves.length) moves[0].score = board.drawpile.length == 0 && board.deck.length ? 200 : 20;
 
     for (const src of sources) {
         for (const rule of RULES) {
             if (!rule.sourceTypes.includes(src.type)) continue;
 
+            if (src.type == 'drawpile' && destinations.length > 11) {
+                let pause = 2;
+            }
+
             for (const dest of destinations) {
+
+
+
                 if (!rule.destTypes.includes(dest.type)) continue;
                 if (!rule.condition(src, dest)) continue;
 
-                moves.push(rule.create(src, dest));
+                moves.push(rule.create(board, src, dest));
             }
         }
     }
-    return moves.toSorted((a, b) => b.score - a.score);
+    return moves.toSorted((a, b) => b.string - a.string);
 }

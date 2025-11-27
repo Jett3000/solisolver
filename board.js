@@ -60,63 +60,8 @@ export class Board {
 
     performMove(move) {
         this.moveHistory.push(move);
-        switch (move.type) {
-            case 'reveal': { // draw three cards from deck into drawpile
-                let c = 3;
-                while (c-- && this.deck.length) {
-                    this.drawpile.push(new Stack([this.deck.pop()]))
-                }
-                return;
-            }
-            case 'draw': { // move the top drawpile stack (always one card) to the target stack
-                // add the target stack to it's destination 
-                move.dest.addStack(move.stack);
-                // pop the draw pile to cleanup
-                this.drawpile.pop();
-                return;
-            }
-            case 'fill':
-            case 'move': { // move a stack in the tableau to a destination
-                // append target stack to destination stack
-                move.dest.addStack(move.stack);
-                // remove target stack from tableau column
-                this.columns[move.data].pop();
-                // if deleting target stack empties column, populate with a free space stack
-                if (this.columns[move.data].length === 0) {
-                    this.columns[move.data].push(new Stack([new Card('FS', -1)]))
-                }
-                return;
-            }
-            case 'bank':
-            case 'depo': { // move a single card from the tableau to a destination
-                // append target stack's lowCard to destination stack
-                move.
-
-
-                    dest.addCard(move.stack.cards.pop());
-                if (move.data === 'undefined') return;
-                if (move.data >= 0) { // card originated from tableau
-                    this.columns[move.data].pop();
-                    if (this.columns[move.data].length == 0) { // card was the only card in column
-                        this.columns[move.data].push(new Stack([new Card('FS', -1)])); // replace with free space
-                    }
-                } else if (move.data == -1) { // card is coming out of deck slot
-                    this.deckSlot = new Stack([new Card('FS', -1)]);
-                }
-                return;
-            }
-            case 'free': { // move a single card from the deck slot to a destination
-                // append target stack's lowCard to destination stack
-                move.dest.addCard(move.stack.cards.pop());
-                // reset the deckslot to a free space
-                this.deckSlot = new Stack([new Card('FS', -1)]);
-                return;
-            }
-        }
-        console.log("couldnt handle move: " + move);
+        move.execute(this);
     }
-
-
 
     // takes an array of cards, returns an array of stacks, 
     // combining valid cards into one stack where possible
@@ -202,6 +147,10 @@ export class Board {
         console.log();
     }
 
+    resetDeckSlot() {
+        this.deckSlot = new Stack([new Card('FS', -1)]);
+    }
+
 
     _shuffle(array) {
         let m = array.length, i, temp;
@@ -221,30 +170,16 @@ export class Board {
 
 
 
-// represents a move in the game
-// type: 
-// stack: the stack to either move, or extract a card from to move
-// dest:  the destination to move the stack or card to
-// data:  contextual data for move types | 
-//      "move" > target's column index
-//      
 export class Move {
-    constructor(type, stack, dest, score = 0, data = null) {
+    constructor(type, string, board, execute) {
         this.type = type;
-        this.stack = stack;
-        this.dest = dest;
-        this.score = score;
-        this.data = data;
+        this.string = string;
+        this.board = board;
+        this.execute = execute;
     }
 
     toString() {
-        if (this.type == 'depo' || this.type == 'bank') {
-            return `${this.type} | ${this.stack.lowCard()} onto ${this.dest.lowCard()} | ${this.score}`;
-        } else if (this.stack || this.dest) {
-            return `${this.type} | ${this.stack.highCard()} onto ${this.dest.lowCard()} | ${this.score}`;
-        } else {
-            return this.type;
-        }
+        return this.string;
     }
 }
 
