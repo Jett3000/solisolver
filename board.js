@@ -5,7 +5,6 @@ export class Board {
         // create and shuffle a new deck for the game
         this.deck = [];
         for (let r = 1; r <= 13; r++) {
-
             for (let s of ['S', 'D', 'C', 'H']) {
                 let card = new Card(s, r);
                 this.deck.push(card)
@@ -32,14 +31,35 @@ export class Board {
             new Stack([new Card('H', 0)])
         ];
         this.deckSlot = new Stack([new Card('FS', -1)]) // special limited free space
+
+        this.moveHistory = [];
     }
+
+    copyBoard() {
+        let newBoard = new Board();
+        newBoard.deck = this.deck.map(c => new Card(c.suit, c.rank));
+        newBoard.columns = this.columns.map(col =>
+            col.map(stack => new Stack(stack.cards.map(c => new Card(c.suit, c.rank))))
+        );
+        newBoard.drawpile = this.drawpile.map(stack =>
+            new Stack(stack.cards.map(c => new Card(c.suit, c.rank)))
+        );
+        newBoard.buildpiles = this.buildpiles.map(stack =>
+            new Stack(stack.cards.map(c => new Card(c.suit, c.rank)))
+        );
+        newBoard.deckSlot = new Stack(this.deckSlot.cards.map(c => new Card(c.suit, c.rank)));
+        newBoard.moveHistory = [...this.moveHistory]; // shallow copy is fine if moves are immutable
+
+        return newBoard;
+    }
+
 
     colIsFreeSpace(col) {
         return col[0].cards[0].rank == -1;
     }
 
-    // places stack s0 onto the end of stack s1, then deletes s0
     performMove(move) {
+        this.moveHistory.push(move);
         switch (move.type) {
             case 'reveal': { // draw three cards from deck into drawpile
                 let c = 3;
@@ -70,12 +90,18 @@ export class Board {
             case 'bank':
             case 'depo': { // move a single card from the tableau to a destination
                 // append target stack's lowCard to destination stack
-                move.dest.addCard(move.stack.cards.pop());
-                if (move.data && move.data >= 0) { // card originated from tableau
+                move.
+
+
+                    dest.addCard(move.stack.cards.pop());
+                if (move.data === 'undefined') return;
+                if (move.data >= 0) { // card originated from tableau
                     this.columns[move.data].pop();
                     if (this.columns[move.data].length == 0) { // card was the only card in column
                         this.columns[move.data].push(new Stack([new Card('FS', -1)])); // replace with free space
                     }
+                } else if (move.data == -1) { // card is coming out of deck slot
+                    this.deckSlot = new Stack([new Card('FS', -1)]);
                 }
                 return;
             }
@@ -83,7 +109,7 @@ export class Board {
                 // append target stack's lowCard to destination stack
                 move.dest.addCard(move.stack.cards.pop());
                 // reset the deckslot to a free space
-                this.deckSlot.addCard(new Card('FS', -1));
+                this.deckSlot = new Stack([new Card('FS', -1)]);
                 return;
             }
         }

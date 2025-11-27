@@ -10,6 +10,15 @@ import { log } from "node:console";
 
 const rl = readline.createInterface({ input, output });
 
+function aceInStacks(cardStacks) {
+    let cardsSeen = 0;
+    for (const stack of cardStacks) {
+        for (const card of stack.cards) {
+            if (card.rank == 1) return 10 - cardsSeen;
+        }
+    }
+    return 0;
+}
 
 // ---------------------------------------------
 // RULE DEFINITIONS
@@ -23,7 +32,12 @@ const RULES = [
         destTypes: ["buildpile"],
         condition: (src, dest) =>
             src.stack.lowCard().buildsOn(dest.stack.lowCard()),
-        create: (src, dest) => new Move("depo", src.stack, dest.stack, src.onlyStackFlag ? 120 : 100, src.columnIndex)
+        create: (board, src, dest) => new Move(
+            "depo",
+            board,
+            (board) => {
+                board.cols[src.columnIndex].cards.pop()
+            }),
     },
 
     {
@@ -50,14 +64,14 @@ const RULES = [
         condition: (src, dest) =>
             src.stack.highCard().covers(dest.stack.lowCard()) &&
             src.stack.highCard().rank !== 1, // no ace moves
-        create: (src, dest) => new Move("move", src.stack, dest.stack, src.onlyStackFlag ? 90 : 65, src.columnIndex)
+        create: (src, dest) => new Move("move", src.stack, dest.stack, (src.onlyStackFlag ? 90 : 65) + aceInStacks(src.columnContents), src.columnIndex)
     },
 
     {
         sourceTypes: ["tableau"],
         destTypes: ["freespace"],
         condition: (src, dest) => src.onlyStackFlag ? false : true,
-        create: (src, dest) => new Move("fill", src.stack, dest.stack, src.stack.cards[0].rank > 9 ? 35 : 30, src.columnIndex)
+        create: (src, dest) => new Move("fill", src.stack, dest.stack, src.stack.cards[0].rank + (src.freeSpaces > 1 ? 30 : 0) + aceInStacks(src.columnContents), src.columnIndex)
     },
 
     // ===== bank cards in the deck slot =====
@@ -76,7 +90,7 @@ const RULES = [
         destTypes: ["tableau"],
         condition: (src, dest) =>
             src.stack.lowCard().covers(dest.stack.lowCard()),
-        create: (src, dest) => new Move("draw", src.stack, dest.stack, 40 - dest.columnContents.length)
+        create: (src, dest) => new Move("draw", src.stack, dest.stack, 40 + (13 - src.stack.cards[0].rank))
     },
 
     {
@@ -104,24 +118,6 @@ const RULES = [
         create: (src, dest) => new Move("free", src.stack, dest.stack, 5),
 
     },
-
-    // ===== return build pile cards to tableau or deck slot =====
-
-    {
-        sourceTypes: ["buildpile"],
-        destTypes: ["tableau"],
-        condition: (src, dest) =>
-            src.stack.lowCard().covers(dest.stack.lowCard()),
-        create: (src, dest) => new Move("free", src.stack, dest.stack, 10),
-
-    },
-
-    {
-        sourceTypes: ["buildpile"],
-        destTypes: ["deckslot"],
-        condition: () => true,
-        create: (src, dest) => new Move("free", src.stack, dest.stack, 5),
-    }
 ];
 
 // Special rule — reveal from deck
@@ -138,6 +134,7 @@ async function gameloop() {
 
         for (const [i, m] of moves.entries()) {
             console.log(`${i + 1}. ${m.toString()}`);
+            // if (i >= 5) break;
         }
 
         const userMove = (await rl.question("Next Move?\t"));
@@ -192,6 +189,7 @@ function generateSources(board) {
         sources.push({
             type: "deckSlot",
             stack: new Stack([board.deckSlot.cards[0]]), // one-card stack
+            columnIndex: -1, // flag for moving out of deck slot
         });
     }
 
@@ -213,6 +211,8 @@ function generateSources(board) {
                 stack: new Stack([...movable.cards]),
                 columnIndex: i,
                 onlyStackFlag: col.length === 1,
+                columnContents: col,
+                freeSpaces: board.columns.reduce((sum, curr) => curr.length == 1 && curr[0].cards[0].rank == -1 ? sum + 1 : sum)
             });
         }
     });
@@ -277,7 +277,7 @@ function generateDestinations(board) {
 
 
 
-function generateMoves(board) {
+export function generateMoves(board) {
     const sources = generateSources(board);
     const destinations = generateDestinations(board);
 
