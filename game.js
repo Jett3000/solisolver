@@ -12,10 +12,7 @@ async function gameloop() {
     while (true) {
         let moves = board.findAllLegalMoves();
         if (!moves.length) {
-            // console.dir(board.gatherSources(), { depth: null });
-            // console.dir(board.gatherDestinations(), { depth: null });
             console.log('gg');
-
             break;
         }
 
