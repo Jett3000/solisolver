@@ -1,12 +1,12 @@
 // game.js
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { NewBoard } from "./better-board.js";
+import { Board } from "./board.js";
 
 const rl = readline.createInterface({ input, output });
 
 async function gameloop() {
-    let board = new NewBoard();
+    let board = new Board();
     board.prettyPrint();
 
     while (true) {
@@ -29,7 +29,7 @@ async function gameloop() {
         } else if (userMove.toLowerCase() === "q") {
             break;
         } else if (userMove.toLowerCase() === "r") {
-            board = new NewBoard(); // restart cleanly
+            board = new Board(); // restart cleanly
             board.prettyPrint();
             continue;
         } else if (userMove.toLowerCase() === "p") {

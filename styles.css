@@ -1,0 +1,12 @@
+br {
+    line-height: 5em;
+}
+
+p {
+    font-family: 'Courier New', Courier, monospace;
+}
+
+.option:hover {
+    cursor: pointer;
+    text-decoration: underline;
+}

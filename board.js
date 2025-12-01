@@ -1,8 +1,4 @@
-import { type } from "node:os";
-import { Card } from "./card.js"; // keep Card only if needed for debugging
-import { log } from "node:console";
-
-export class NewBoard {
+export class Board {
     constructor() {
         // ---------- Create and shuffle deck ----------
         // Card IDs: 0–51 → suit*13 + (rank-1)
@@ -45,6 +41,74 @@ export class NewBoard {
     }
 
     gatherSources() {
+        const sources = [];
+
+        // === Tableau stacks ===
+        for (let colIndex = 0; colIndex < this.columns.length; colIndex++) {
+            const col = this.columns[colIndex];
+            if (col[0] < 0) continue;   // skip freespace entirely
+
+            // Bottom card in column
+            sources.push({
+                type: "tableau",
+                colIndex,
+                pos: col.length - 1,
+                card: col[col.length - 1],
+                col: col,
+                toString() { return cardToString(this.card); }
+            });
+
+            // Look for deep movable sub-stack
+            if (col.length >= 2 && covers(col[col.length - 1], col[col.length - 2])) {
+                let i = col.length - 1;
+                while (i > 0 && covers(col[i], col[i - 1])) i--;
+
+                sources.push({
+                    type: "tableau",
+                    colIndex,
+                    pos: i,
+                    card: col[i],
+                    col: col,
+                    toString() { return cardToString(this.card); }
+                });
+            }
+        }
+
+        // === Draw pile ===
+        if (this.drawpile.length > 0) {
+            sources.push({
+                type: "drawpile",
+                card: this.drawpile[this.drawpile.length - 1],
+                toString() { return cardToString(this.card); }
+            });
+        }
+
+        // === Deckslot ===
+        if (this.deckslot > 0) {
+            sources.push({
+                type: "deckslot",
+                card: this.deckslot,
+                toString() { return cardToString(this.card); }
+            });
+        }
+
+        // === Build piles ===
+        for (let pileIndex = 0; pileIndex < this.buildpiles.length; pileIndex++) {
+            const top = this.buildpiles[pileIndex];
+            if (top < 2) continue;
+            sources.push({
+                type: "buildpile",
+                pileIndex,
+                card: top,
+                toString() { return cardToString(this.card); }
+            });
+        }
+
+        return sources;
+    }
+
+
+    _gatherSources() {
         const sources = [];
 
         // tableau columns
@@ -117,6 +181,48 @@ export class NewBoard {
     }
 
     gatherDestinations() {
+        const dests = [];
+        let freespaceUsed = false;
+
+        // === Tableau destinations ===
+        for (let colIndex = 0; colIndex < this.columns.length; colIndex++) {
+            const col = this.columns[colIndex];
+
+            // Only allow one freespace destination per move set
+            if (col[0] === -1) {
+                if (freespaceUsed) continue;
+                freespaceUsed = true;
+            }
+
+            dests.push({
+                type: "tableau",
+                colIndex,
+                card: col[col.length - 1]   // may be -1
+            });
+        }
+
+        // === Build piles ===
+        for (let pileIndex = 0; pileIndex < this.buildpiles.length; pileIndex++) {
+            dests.push({
+                type: "buildpile",
+                pileIndex,
+                card: this.buildpiles[pileIndex]
+            });
+        }
+
+        // === Deckslot (only if empty and deck empty) ===
+        if (this.deck.length === 0 && this.deckslot === -1) {
+            dests.push({
+                type: "deckslot",
+                card: -1
+            });
+        }
+
+        return dests;
+    }
+
+
+    _gatherDestinations() {
         const destinations = [];
 
         // tableau destinations 
@@ -201,7 +307,9 @@ export class NewBoard {
     }
 
 
-    prettyPrint() {
+    toString() {
+        var string = "";
+
         // ----- Build Piles -----
         const suits = ["♠", "♦", "♣", "♥"];
         const buildPileStr = this.buildpiles.map((bp, i) => {
@@ -209,11 +317,14 @@ export class NewBoard {
             return cardToString(bp);          // top card if present
         }).join("\t");
         console.log("\t\t\t" + buildPileStr + "\n");
+        string += "\t\t\t" + buildPileStr + "\n";
+
 
         // ----- Draw Pile / Deck Slot -----
         let drawSectionString = (this.deck.length > 0 ? `${this.deck.length}` : `${cardToString(this.deckslot)}`) + ' | ';
         this.drawpile.forEach((card, i) => { drawSectionString += cardToString(card) + ', ' });
         console.log(drawSectionString + '\n');
+        string += drawSectionString + '\n'
 
 
         // ----- Tableau -----
@@ -229,13 +340,80 @@ export class NewBoard {
                 }
             }
             console.log(line);
+            string += line + '\n'
         }
         console.log();
+        string += '\n'
+        return string;
+    }
+
+
+    toHTML(element) {
+        element.innerHTML = '';
+        let span = document.createElement('span');
+
+        // ----- Build Piles -----
+        element.innerHTML += '&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp'
+        const suits = ["♠", "♦", "♣", "♥"];
+        this.buildpiles.forEach((bp, i) => {
+            let s = bp < 0 ? `[${suits[i]}]` : cardToString(bp, false);
+            span.innerHTML = s + '&nbsp&nbsp';
+            if (isRed(bp)) {
+                span.style.color = 'red';
+            }
+            element.appendChild(span);
+            span = document.createElement('span')
+        });
+        element.innerHTML += '<br>'
+
+
+        // ----- Draw Pile / Deck Slot -----
+        let deckString = (this.deck.length > 0 ? `${this.deck.length}` : `${cardToString(this.deckslot, false)}`) + ' | ';
+        span = document.createElement('span')
+        span.innerHTML = deckString;
+        element.appendChild(span);
+
+        for (const card of this.drawpile) {
+            let span = document.createElement('span')
+            span.innerHTML = cardToString(card, false) + ', '
+            if (isRed(card)) {
+                span.style.color = 'red';
+            }
+            element.appendChild(span);
+        }
+        element.innerHTML += '<br>-<br>'
+
+
+        // ----- Tableau -----
+        const maxColHeight = Math.max(...this.columns.map(col => col.length));
+        for (let row = 0; row < maxColHeight; row++) {
+            for (let col = 0; col < this.columns.length; col++) {
+                const card = this.columns[col][row];
+
+                let span = document.createElement('span')
+                if (card == undefined) {
+                    span.innerHTML = '&nbsp&nbsp&nbsp&nbsp&nbsp';
+                } else if (card == -1) {
+                    span.innerHTML = 'F S&nbsp&nbsp'
+                } else {
+                    span.innerHTML = cardToString(card, false) + '&nbsp&nbsp'
+                }
+
+                if (isRed(card)) {
+                    span.style.color = 'red';
+                }
+                element.appendChild(span);
+            }
+
+            element.innerHTML += '<br>'
+        }
+        element.innerHTML += '<br>'
     }
 }
 
+
 // card helpers
-function cardToString(cardId) {
+function cardToString(cardId, addTerminalColor = true) {
     if (cardId < 0) return cardId === -1 ? "FS" : "--"; // empty or invalid
     const suits = ["♠", "♦", "♣", "♥"]
     const rank = cardRank(cardId);
@@ -245,7 +423,7 @@ function cardToString(cardId) {
             rank === 11 ? "J" :
                 rank === 12 ? "Q" :
                     rank === 13 ? "K" : rank;
-    const colString = isRed(cardId) ? `\x1b[31m${rankStr} ${suit}\x1b[0m` : `${rankStr} ${suit}`;
+    const colString = addTerminalColor && isRed(cardId) ? `\x1b[31m${rankStr} ${suit}\x1b[0m` : `${rankStr} ${suit}`;
     return colString
 }
 
@@ -288,16 +466,15 @@ const RULES = [
         create: (src, dest) => new Move(
             `move ${cardToString(src.card)} onto ${cardToString(dest.card)}`,
             (board) => {
-                // if column is a freespace, remove the freespace card
-                if (dest.col[0] == -1) {
-                    dest.col.pop();
-                }
-                dest.col.push(...src.col.splice(src.pos));
-                // handle case where this creates a free space (moves the only stack of any size off the column)
-                if (src.col.length == 0) {
-                    src.col.push(-1);
-                }
-            }),
+                const from = board.columns[src.colIndex];
+                const to = board.columns[dest.colIndex];
+
+                if (to[0] === -1) to.pop();                  // freespace consumed
+                to.push(...from.splice(src.pos));            // move stack
+
+                if (from.length === 0) from.push(-1);        // src becomes freespace
+            }
+        )
     },
 
     // ===== pop a single card from a tableau column =====
@@ -308,14 +485,14 @@ const RULES = [
             buildsOn(src.card, dest.card) &&
             src.pos == src.col.length - 1,
         create: (src, dest) => new Move(
-            `deposit ${cardToString(src.card)} to build pile`, // each move needs a human readable sentence
+            `deposit ${cardToString(src.card)} to build pile`,
             (board) => {
-                board.buildpiles[dest.pileIndex] = src.col.pop();
-                // handle case where this creates free space
-                if (src.col.length == 0) {
-                    src.col.push(-1)
-                }
-            }),
+                const from = board.columns[src.colIndex];
+                board.buildpiles[dest.pileIndex] = from.pop();
+
+                if (from.length === 0) from.push(-1);
+            }
+        )
     },
     {
         sourceTypes: ["tableau"],
@@ -326,11 +503,10 @@ const RULES = [
         create: (src, dest) => new Move(
             `bank ${cardToString(src.card)} in deckslot`,
             (board) => {
-                board.deckslot = src.col.pop()
-                // handle case where this creates free space
-                if (src.col.length == 0) {
-                    src.col.push(-1)
-                }
+                const from = board.columns[src.colIndex];
+                board.deckslot = from.pop();
+
+                if (from.length === 0) from.push(-1);
             }
         )
     },
@@ -343,10 +519,9 @@ const RULES = [
         create: (src, dest) => new Move(
             `draw ${cardToString(src.card)} onto ${cardToString(dest.card)}`,
             (board) => {
-                // handle case where drawing onto freespace
-                if (dest.card == -1) dest.col.pop();
-
-                dest.col.push(board.drawpile.pop())
+                const to = board.columns[dest.colIndex];
+                if (dest.card === -1) to.pop();             // consuming blank
+                to.push(board.drawpile.pop());
             }
         )
     },
@@ -355,10 +530,8 @@ const RULES = [
         destTypes: ["deckslot"],
         condition: () => true,
         create: (src, dest) => new Move(
-            `draw to deckslot`,
-            (board) => {
-                board.deckslot = board.drawpile.pop()
-            }
+            `draw ${cardToString(src.card)} to deckslot`,
+            (board) => { board.deckslot = board.drawpile.pop(); }
         )
     },
     {
@@ -369,7 +542,7 @@ const RULES = [
             `draw ${cardToString(src.card)} to build pile`,
             (board) => {
                 board.buildpiles[dest.pileIndex] = board.drawpile.pop();
-            }),
+            })
     },
 
     // ===== move cards out of the deck slot =====
@@ -380,10 +553,10 @@ const RULES = [
         create: (src, dest) => new Move(
             `free ${cardToString(src.card)} onto ${cardToString(dest.card)}`,
             (board) => {
-                dest.col.push(board.deckslot)
+                const to = board.columns[dest.colIndex];
+                to.push(board.deckslot);
                 board.deckslot = -1;
-            }
-        )
+            })
     },
     {
         sourceTypes: ["deckslot"],
@@ -393,8 +566,8 @@ const RULES = [
             `free ${cardToString(src.card)} to build pile`,
             (board) => {
                 board.buildpiles[dest.pileIndex] = board.deckslot;
-                board.deckslot = -1
-            }),
+                board.deckslot = -1;
+            })
     },
 
 ];

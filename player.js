@@ -1,5 +1,5 @@
 import { Board } from "./board.js";
-import { generateMoves } from "./game.js";
+import { generateMoves } from "./play-in-console.js";
 
 class Node {
     constructor(board, edgeToParent = null) {

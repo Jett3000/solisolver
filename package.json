@@ -2,7 +2,7 @@
   "name": "solisolver",
   "version": "1.0.0",
   "description": "",
-  "main": "game.js",
+  "main": "play-in-console.js",
   "keywords": [],
   "author": "",
   "license": "ISC",
