@@ -35,9 +35,27 @@ export class Board {
         // ---------- remaining deck (hidden cards) ----------
         // after dealing tableau, remaining cards go into the hidden deck
         this.deck = [...this.deck];
+    }
+    clone() {
+        const b = new Board();
 
-        // ---------- Move history ----------
-        this.moveHistory = [];
+        // overwrite fresh constructor state
+        b.columns = this.columns.map(col => [...col]);
+        b.buildpiles = [...this.buildpiles];
+        b.drawpile = [...this.drawpile];
+        b.deck = [...this.deck];
+        b.deckslot = this.deckslot;
+
+        return b;
+    }
+    hashString() {
+        return JSON.stringify({
+            columns: this.columns,
+            buildpiles: this.buildpiles,
+            drawpile: this.drawpile,
+            deck: this.deck,
+            deckslot: this.deckslot
+        });
     }
 
     gatherSources() {
@@ -107,79 +125,6 @@ export class Board {
         return sources;
     }
 
-
-    _gatherSources() {
-        const sources = [];
-
-        // tableau columns
-        for (const [i, col] of this.columns.entries()) {
-            if (col[0] < 0) continue; // skip free spaces
-            // always push the lowest card in the column
-            sources.push({
-                type: "tableau",
-                card: col[col.length - 1],
-                col: col,
-                pos: col.length - 1,
-                toString() {
-                    return cardToString(this.card);
-                }
-            });
-
-            if (col.length < 2) continue; // solo card
-            if (!covers(col[col.length - 1], col[col.length - 2])) continue; // doesnt stack
-
-            // push the highest card in the lowest stack of cards on the column
-            let traverseIndex = col.length - 1;
-            while (traverseIndex > 0 && covers(col[traverseIndex], col[traverseIndex - 1])) {
-                traverseIndex--;
-            }
-            sources.push({
-                type: "tableau",
-                card: col[traverseIndex],
-                col: col,
-                pos: traverseIndex,
-                toString() {
-                    return cardToString(this.card);
-                }
-            });
-        }
-
-        // drawpile
-        if (this.drawpile.length > 0) {
-            sources.push({
-                type: "drawpile",
-                card: this.drawpile[this.drawpile.length - 1],
-                toString() {
-                    return cardToString(this.card);
-                }
-            });
-        }
-
-        // deckslot if not empty
-        if (this.deckslot > 0) {
-            sources.push({
-                type: "deckslot",
-                card: this.deckslot,
-                toString() {
-                    return cardToString(this.card);
-                }
-            });
-        }
-
-        // build piles if not empty or aces
-        for (const pile of this.buildpiles) {
-            if (pile < 2) continue;
-            sources.push({
-                type: "buildpile",
-                card: pile,
-                toString() {
-                    return cardToString(this.card);
-                }
-            });
-        }
-        return sources;
-    }
-
     gatherDestinations() {
         const dests = [];
         let freespaceUsed = false;
@@ -221,46 +166,6 @@ export class Board {
         return dests;
     }
 
-
-    _gatherDestinations() {
-        const destinations = [];
-
-        // tableau destinations 
-        // limit to one free space considered each move
-        let freespaceGathered = false;
-        for (const [i, col] of this.columns.entries()) {
-            if (col[0] == -1) {
-                if (freespaceGathered) {
-                    continue
-                }
-                freespaceGathered = true;
-            }
-            destinations.push({
-                type: "tableau",
-                card: col[col.length - 1],
-                col: col
-            });
-        }
-
-        // build piles
-        for (const [i, pile] of this.buildpiles.entries()) {
-            destinations.push({
-                type: "buildpile",
-                card: pile,
-                pileIndex: i
-            });
-        }
-
-        // deckslot
-        if (this.deck.length === 0 && this.deckslot == -1) {
-            destinations.push({
-                type: "deckslot",
-                card: this.deckslot
-            });
-        }
-        return destinations;
-    }
-
     findAllLegalMoves() {
         const sources = this.gatherSources()
         const destinations = this.gatherDestinations()
@@ -292,7 +197,6 @@ export class Board {
     performMove(move) {
         move.execute(this);
     }
-
 
     // ---------------- Shuffle helper ----------------
     _shuffle(array) {

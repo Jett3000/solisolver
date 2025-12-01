@@ -1,55 +1,114 @@
 import { Board } from "./board.js";
-import { generateMoves } from "./play-in-console.js";
 
-class Node {
-    constructor(board, edgeToParent = null) {
-        this.board = board
-        this.edgeToParent = edgeToParent;
-        this.edges = [];
+var boardDisplay = document.getElementById('board-display');
 
-        this.unexploredMoves = generateMoves(this.board)
+export class Node {
+    constructor(board, parent = null, moveToHere = null) {
+        this.board = board;
+        this.parent = parent;
+        this.moveToHere = moveToHere;
+
+        this.edges = [];                          // child links
+        this.unexploredMoves = board.findAllLegalMoves();
     }
 
-    explore() {
-        if (this.unexploredMoves.length) {
-            let nextMove = this.unexploredMoves.shift();
-            // create the next node by applying the move
-            let edgeBoard = this.board.copyBoard();
-            edgeBoard.performMove(nextMove)
-            edgeBoard.prettyPrint();
-            let node = new Node(edgeBoard)
-            let edge = new Edge(this, node);
-            node.edgeToParent = edge;
-            this.edges.push(edge)
-            node.explore();
+    expandNext(visited) {
+        if (this.unexploredMoves.length === 0) return undefined;
+
+        const move = this.unexploredMoves.shift();
+        const nextBoard = this.board.clone();
+        move.execute(nextBoard);
+
+        const hash = nextBoard.hash();            // ← simple hash version
+        if (visited.has(hash)) return this.expandNext(visited);
+
+        visited.add(hash);
+        const child = new Node(nextBoard, this, move);
+        this.edges.push({ move, node: child });
+        return child;
+    }
+
+    expandMove(move) {
+        const idx = this.unexploredMoves.indexOf(move);
+        if (idx === -1) return null;
+
+        this.unexploredMoves.splice(idx, 1);
+
+        const nextBoard = this.board.clone();
+        move.execute(nextBoard);
+
+        const child = new Node(nextBoard, this, move);
+        this.edges.push({ move, node: child });
+        return child;
+    }
+
+    path() {
+        let p = [], n = this;
+        while (n && n.moveToHere) {
+            p.push(n.moveToHere.toString());
+            n = n.parent;
         }
+        return p.reverse();
     }
 }
 
-class Edge {
-    constructor(n0, n1) {
-        this.n0 = n0;
-        this.n1 = n1;
-    }
-}
 
-let initBoard = new Board();
-let rootNode = new Node(initBoard);
+// --- Initialize interactive exploration ---
+const init = new Board();
+let current = new Node(init);
+let root = current;
 
-let currNode = rootNode;
-let backupcounter = 9999;
+const visited = new Set();
+visited.add(init.hashString());       // using simple hash
+init.toHTML(boardDisplay);
+displayMoves(current);
 
-while (currNode.unexploredMoves.length && backupcounter--) {
-    currNode.board.prettyPrint();
-    for (const [i, m] of currNode.unexploredMoves.entries()) {
-        console.log(`${i + 1}. ${m.toString()}`);
-        if (i >= 5) break;
-    }
 
-    currNode.explore();
-    if (currNode.edges.length) {
-        for (const edge of currNode.edges) {
-            currNode = edge.n1;
+console.log(`Graph started with root; unique states tracked = ${visited.size}`);
+
+
+// ------- UI: list selectable moves -------
+function displayMoves(node) {
+    console.dir(root, { depth: null });
+
+    const moveContainer = document.getElementById('options-container');
+    moveContainer.innerHTML = '';
+
+    for (const move of node.unexploredMoves) {
+        const option = document.createElement('p');
+        option.classList.add('option');
+
+        // --- red card color parsing preserved ---
+        let str = move.string, span;
+        while (str.includes('\x1b[31m')) {
+            let idx = str.indexOf('\x1b[31m');
+            span = document.createElement('span');
+            span.innerText = str.slice(0, idx);
+            option.appendChild(span);
+
+            span = document.createElement('span');
+            span.innerText = str.slice(idx + 5, idx + 8);
+            span.style.color = 'red';
+            option.appendChild(span);
+
+            str = str.slice(idx + 12);
         }
+        if (str) {
+            span = document.createElement('span');
+            span.innerText = str;
+            option.appendChild(span);
+        }
+
+        // --- click executes move + advances state ---
+        option.onclick = () => {
+            const next = node.expandMove(move);
+            if (next) {
+                current = next;
+                current.board.toHTML(boardDisplay);
+                displayMoves(current);
+            }
+        };
+
+        moveContainer.appendChild(option);
     }
 }
