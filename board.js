@@ -49,6 +49,13 @@ export class Board {
         return b;
     }
     hashString() {
+        // let s = '';
+        // for (const m of this.findAllLegalMoves()) {
+        //     s += m.toString();
+        // }
+        // return s + this.deck.length;
+
+
         return JSON.stringify({
             columns: this.columns,
             buildpiles: this.buildpiles,
@@ -196,6 +203,14 @@ export class Board {
 
     performMove(move) {
         move.execute(this);
+    }
+
+    inWinState() {
+        return this.score() == 51;
+    }
+
+    score() {
+        return this.buildpiles.reduce((sum, curr) => { return sum += cardRank(curr) });
     }
 
     // ---------------- Shuffle helper ----------------
@@ -352,6 +367,7 @@ function buildsOn(card, pile) {
 }
 
 function cardRank(cardID) {
+    if (cardID < 0) return cardID;
     return (cardID % 13) + 1;
 }
 
@@ -458,6 +474,7 @@ const RULES = [
             `free ${cardToString(src.card)} onto ${cardToString(dest.card)}`,
             (board) => {
                 const to = board.columns[dest.colIndex];
+                if (dest.card == -1) to.pop();
                 to.push(board.deckslot);
                 board.deckslot = -1;
             })

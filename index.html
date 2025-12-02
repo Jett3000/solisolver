@@ -14,19 +14,19 @@
 </head>
 
 <body>
-  <div id="flexrow" style="display: flex; flex-direction: row;">
-    <div id="gamepanel">
+  <div id="app-container" style="display: flex; flex-direction: column-reverse;">
+    <div id="game-panel">
       <p id="board-display"></p>
       <div id="options-container"></div>
     </div>
-    <div id="canvascontainer">
-
+    <div id="canvas-container">
+      <p id="node-label">Node Counter</p>
     </div>
   </div>
 
   <!-- <script type="module" src="webgame.js"></script> -->
-  <script type="module" src="player.js"></script>
-
+  <!-- <script type="module" src="player.js"></script> -->
+  <script type="module" src="graph.js"></script>
 </body>
 
 </html>
