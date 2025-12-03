@@ -13,21 +13,23 @@ const sketch = (p) => {
     graphNodes.push(rootNode);
     var visitedSet = {};
     visitedSet[rootNode.board.hashString()] = rootNode;
+    // initialize sketch variables
     var autoAllowance = 0;
     var allowOddMoves = true;
+    var trackingCamera = false;
     var lastNode;
     var winNode;
-    var trackingCamera = true;
+    var trackingVector;
 
 
     p.setup = () => {
-        let c = p.createCanvas(p.windowWidth * .98, p.windowHeight * .6, p.WEBGL);
+        let c = p.createCanvas(p.windowWidth, p.windowHeight, p.WEBGL);
         c.parent('canvas-container')
         p.background(0);
 
-        rootNode.board.toHTML(boardDisplay)
-        rootNode.optionsToHTML(optionsContainer, p.progressNode)
-        lastNode = rootNode;
+
+        trackingVector = rootNode.position.copy()
+        p.playFromNode(rootNode);
     };
 
     p.draw = () => {
@@ -63,7 +65,9 @@ const sketch = (p) => {
 
         // position camera
         if (trackingCamera) {
-            p.translate(-lastNode.position.x, -lastNode.position.y, -lastNode.position.z);
+            trackingVector.lerp(-lastNode.position.x, -lastNode.position.y, -lastNode.position.z, .05)
+
+            p.translate(...trackingVector.array());
         } else {
             let x = 0, y = 0, z = 0;
             for (const n of graphNodes) {
@@ -84,9 +88,10 @@ const sketch = (p) => {
 
         // updadte info label
         document.getElementById('node-label').innerHTML =
-            `${Object.keys(visitedSet).length} visited nodes<br>
-        ${graphNodes.length} shown<br>
-        odd moves allowed: ${allowOddMoves}`;
+            `discovered nodes: ${Object.keys(visitedSet).length}<br>
+             showing: ${graphNodes.length}<br>
+             explore budget: ${autoAllowance}
+           `;
 
         // automatically explore the tree
         if (autoAllowance > 0) {
@@ -113,58 +118,66 @@ const sketch = (p) => {
     };
 
     p.keyPressed = () => {
-        if (p.key === 'b') {
-            for (const key in visitedSet) {
-                if (visitedSet[key].potentialMoves.length || visitedSet[key].oddMoves.length) {
-                    p.playFromNode(visitedSet[key])
-                    return;
+        switch (p.key) {
+            // node selectors
+            case 'r':
+                p.playFromNode(rootNode);
+                break;
+            case 'e':
+                if (winNode) p.playFromNode(winNode);
+                break;
+            case 'b':
+                for (const key in visitedSet) {
+                    const node = visitedSet[key];
+                    if (node.potentialMoves.length || node.oddMoves.length) {
+                        p.playFromNode(node);
+                        return;
+                    }
                 }
-            }
-        }
-        if (p.key === 'r') {
-            p.playFromNode(rootNode);
-            return;
-        }
+                break;
+            case 'z':
+                if (lastNode.parent) p.playFromNode(lastNode.parent)
+                break
 
-        if (p.key === 'a') {
-            autoAllowance += 100;
-        }
-        if (p.key === 's') {
-            autoAllowance += 1;
-        }
+            // automation
+            case 'a':
+                autoAllowance += 100;
+                break;
 
-        if (p.key == 'd') {
-            p.filterTopScores();
+            case 's':
+                autoAllowance += 1;
+                break;
+            case 'q':
+                autoAllowance = 0;
+                break;
+
+            // node graph simulation
+            case 'd':
+                p.filterTopScores();
+                break;
+
+            case 'f':
+                graphNodes = [];
+                for (const key in visitedSet) {
+                    graphNodes.push(visitedSet[key]);
+                }
+                break;
+
+            case 'w':
+                let scale = graphNodes[graphNodes.length - 1].position.mag() / 2;
+                for (const node of graphNodes) {
+                    node.position = p5.Vector.random3D().mult(scale);
+                }
+                break;
+
+            // camera
+            case 'c':
+                trackingCamera = !trackingCamera;
+                if (trackingCamera) trackingVector = lastNode.position.copy().mult(-1);
+                break;
         }
+    };
 
-        if (p.key == 'c') {
-            trackingCamera = !trackingCamera;
-        }
-        if (p.key == 'e') {
-            if (winNode) p.playFromNode(winNode)
-
-        }
-
-
-        if (p.key == 'q') {
-            allowOddMoves = !allowOddMoves;
-        }
-
-        if (p.key === 'e') {
-            graphNodes = [];
-            for (const key in visitedSet) {
-                graphNodes.push(visitedSet[key])
-            }
-        }
-
-        if (p.key == 'w') {
-            let scale = graphNodes[graphNodes.length - 1].position.mag() / 2;
-            for (const node of graphNodes) {
-                node.position = p5.Vector.random3D().mult(scale);
-            }
-        }
-
-    }
 
     p.playFromNode = (node) => {
         node.optionsToHTML(optionsContainer, p.progressNode)
@@ -175,7 +188,6 @@ const sketch = (p) => {
     p.progressNode = (node, move) => {
         let newBoard = node.board.clone();
         newBoard.performMove(move);
-
 
         if (visitedSet[newBoard.hashString()]) {
             let collidingNode = visitedSet[newBoard.hashString()]
@@ -218,12 +230,17 @@ class Node {
         this.allMoves = board.findAllLegalMoves();
         this.analyzeMoves(this.allMoves);
 
-        // this.unexploredMoves = [...this.allMoves];
 
         // --- 3D graph physics fields ---
         this.position = parent
-            ? p.createVector().add(parent.position).add(new p5.Vector.random3D().mult(50))
+            ? p.createVector().add(parent.position).add(new p5.Vector.random3D().mult(20))
             : p.createVector(0, 0, 0);
+
+        if (parent && parent.parent) {
+            let dir = p.createVector().add(parent.position).sub(parent.parent.position).setMag(20);
+            this.position = p.createVector().add(parent.position).add(dir);
+        }
+
         this.velocity = p.createVector(0, 0, 0);
         this.acceleration = p.createVector(0, 0, 0);
     }
@@ -236,7 +253,7 @@ class Node {
     update() {
         this.velocity.add(this.acceleration);
         this.velocity.mult(0.95);   // damping
-        if (this.velocity.magSq() > 10000) this.velocity.setMag(100)
+        if (this.velocity.magSq() > 400) this.velocity.setMag(20)
         this.position.add(this.velocity);
         this.acceleration.mult(0);
     }
@@ -311,11 +328,12 @@ class Node {
         this.potentialMoves = [];
         this.oddMoves = [];
 
-        this.potentialMoves = this.potentialMoves.concat(moveSet.filter((m) => { return m.string.includes('deposit') }))
+        this.potentialMoves = this.potentialMoves.concat(moveSet.filter((m) => { return m.string.includes('build pile') }))
         if (this.potentialMoves.length) return; // special case: always deposit
 
         this.potentialMoves = this.potentialMoves.concat(moveSet.filter((m) => { return m.string.includes('move') && !m.string.includes('FS') }))
         this.potentialMoves = this.potentialMoves.concat(moveSet.filter((m) => { return m.string.includes('draw') && !m.string.includes('FS') }))
+
         this.potentialMoves = this.potentialMoves.concat(moveSet.filter((m) => { return m.string.includes('reveal') }))
 
         this.oddMoves = moveSet.filter((m) => { return !this.potentialMoves.includes(m) })

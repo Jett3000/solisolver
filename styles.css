@@ -1,39 +1,67 @@
-br {
-    line-height: 5em;
-}
-
+/* General text styling */
 p {
     font-family: 'Courier New', Courier, monospace;
+}
+
+span {
+    color: white;
 }
 
 .option:hover {
     cursor: pointer;
     text-decoration: underline;
+    color: white;
 }
 
 .explored {
-    background-color: rgb(231, 231, 231);
+    color: rgb(179, 179, 179);
 }
 
-#app-container {
-    align-items: center;
-    padding: 0px 12px;
+/* page architecture */
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
 }
 
-#game-panel {
-    display: flex;
-    flex-direction: row;
+#canvas-container {
+    position: relative;
     width: 100%;
-    justify-content: center;
+    height: 100%;
+    cursor: crosshair;
 }
 
-#game-panel>* {
-    flex-grow: 1;
+/* canvas {
+    position: absolute;
+} */
+/* Overlays positioned relative to the container */
+#board-display {
+    position: absolute;
+    top: 0;
+    left: 40px;
+    z-index: 10;
+    color: white;
+    user-select: none;
 }
 
 #node-label {
     position: absolute;
-    left: 20px;
-    z-index: 1;
+    bottom: 0;
+    right: 40px;
+    padding: 12px;
+    z-index: 10;
     color: white;
+}
+
+#options-container {
+    position: absolute;
+    bottom: 0;
+    left: 040px;
+    padding: 12px;
+    z-index: 10;
+    color: white;
+    user-select: none;
 }
