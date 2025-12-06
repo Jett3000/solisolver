@@ -17,9 +17,20 @@
 
 
   <div id="canvas-container">
-    <p id="node-label">Node Counter</p>
+
     <p id="board-display"></p>
     <div id="options-container"></div>
+    <div id="button-container">
+      <p class="button" id="toggle-camera">c | chase camera</p>
+      <p class="button" id="automate-button">a | automate +500</p>
+      <p class="button toggled" id="hs">highest score</p>
+      <p class="button" id="df">backtrack</p>
+      <p class="button" id="old">oldest</p>
+      <p class="button" id="fast-physics">fast physics</p>
+
+      <input type="range" id="speed-slider" min="1.1" max="20" value="10" step="0.1"></input>
+      <p id="node-label">Node Counter</p>
+    </div>
     <!-- p5js canvas will be placed here by script -->
   </div>
 

@@ -1,9 +1,18 @@
 
 import { Board } from "./board.js";
+import { Octree } from "./octree.js";
+
 
 var boardDisplay = document.getElementById('board-display')
 var optionsContainer = document.getElementById('options-container')
-
+var speedSlider = document.getElementById('speed-slider')
+var fastPhysicsButton = document.getElementById('fast-physics');
+var cameraButton = document.getElementById('toggle-camera')
+var bestNodeButton = document.getElementById('hs')
+var backtrackButton = document.getElementById('df')
+var oldestButton = document.getElementById('old')
+var nodeInfoLabl = document.getElementById('node-label')
+var automateButton = document.getElementById('automate-button');
 
 const sketch = (p) => {
     // initialize graph
@@ -18,55 +27,160 @@ const sketch = (p) => {
     var allowOddMoves = true;
     var trackingCamera = false;
     var lastNode;
-    var winNode;
     var trackingVector;
+    var fastMode = false;
+    var fastPhysics = false;
+    var centerAttraction = true;
+    var searchBacktrack = false;
+    var searchBestNode = true;
+    var searchOldest = false;
 
+    p.removeButtonClasses = () => {
+        bestNodeButton.classList.remove('toggled')
+        backtrackButton.classList.remove('toggled')
+        oldestButton.classList.remove('toggled')
+    }
+
+    automateButton.onclick = () => {
+        if (autoAllowance < 1) {
+            autoAllowance += 500;
+            automateButton.classList.add('toggled')
+        } else {
+            autoAllowance = 0;
+        }
+    }
+
+    bestNodeButton.onclick = () => {
+        searchBestNode = !searchBestNode
+        if (searchBestNode) {
+            p.removeButtonClasses();
+            searchBacktrack = false;
+            searchOldest = false;
+            bestNodeButton.classList.add('toggled')
+        } else {
+            if (!(searchBacktrack || searchOldest)) {
+                searchBestNode = true //force on, can only switch modes not turn off
+            }
+        }
+    }
+
+    backtrackButton.onclick = () => {
+        searchBacktrack = !searchBacktrack
+        if (searchBacktrack) {
+            p.removeButtonClasses();
+            searchBestNode = false;
+            searchOldest = false;
+            backtrackButton.classList.add('toggled')
+        } else {
+            if (!(searchBestNode || searchOldest)) {
+                searchBacktrack = true //force on, can only switch modes not turn off
+            }
+        }
+    }
+    oldestButton.onclick = () => {
+        searchOldest = !searchOldest
+        if (searchOldest) {
+            p.removeButtonClasses();
+            searchBestNode = false;
+            searchBacktrack = false;
+            oldestButton.classList.add('toggled')
+        } else {
+            if (!(searchBacktrack || searchBestNode)) {
+                searchOldest = true //force on, can only switch modes not turn off
+            }
+        }
+    }
+
+    fastPhysicsButton.onclick = () => {
+        fastPhysics = !fastPhysics;
+        if (fastPhysics) {
+            fastPhysicsButton.classList.add('toggled')
+            speedSlider.style.display = 'block'
+
+        } else {
+            fastPhysicsButton.classList.remove('toggled')
+            speedSlider.style.display = 'none'
+        }
+    }
+
+    cameraButton.onclick = () => {
+        trackingCamera = !trackingCamera;
+        if (trackingCamera) {
+            trackingVector = lastNode.position.copy().mult(-1);
+            cameraButton.classList.add('toggled')
+        } else {
+            cameraButton.classList.remove('toggled')
+        }
+    }
 
     p.setup = () => {
         let c = p.createCanvas(p.windowWidth, p.windowHeight, p.WEBGL);
         c.parent('canvas-container')
+        p.colorMode(p.HSB)
+        p.noFill()
         p.background(0);
-
 
         trackingVector = rootNode.position.copy()
         p.playFromNode(rootNode);
+
+        console.dir(p._renderer)
     };
+
+    p.windowResized = () => {
+        p.resizeCanvas(p.windowWidth, p.windowHeight)
+    }
 
     p.draw = () => {
         p.background(0);
-        p.orbitControl();
+        p.orbitControl(1, 1, 0.05);
 
         // --- repulsion ---
-        for (let i = 0; i < graphNodes.length; i++) {
-            let a = graphNodes[i];
-            if (a.children.length == 1 && a != rootNode) continue;
+        // barnes–hut repulsion
+        const THETA = 0.9;   // lower = more accurate, slower
+        const BH_K = 100;   // repulsion strength
 
-            for (let j = i + 1; j < graphNodes.length; j++) {
-                let b = graphNodes[j];
-                let dir = p5.Vector.sub(a.position, b.position);
-                let distSq = dir.magSq()
-                let force = dir.setMag(500 / distSq);
-                a.applyForce(force);
-                b.applyForce(p5.Vector.mult(force, -1));
-            }
+        // compute bounds
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        for (const n of graphNodes) {
+            if (n.position.x < minX) minX = n.position.x; if (n.position.x > maxX) maxX = n.position.x;
+            if (n.position.y < minY) minY = n.position.y; if (n.position.y > maxY) maxY = n.position.y;
+            if (n.position.z < minZ) minZ = n.position.z; if (n.position.z > maxZ) maxZ = n.position.z;
         }
 
-        // --- spring edges ---
-        for (let node of graphNodes) {
-            for (let child of node.children) {
-                let dir = p5.Vector.sub(child.position, node.position);
-                let distance = dir.mag();
-                let desired = node.children.length > 2 ? 30 : 1;              // spring rest length
-                let force = dir.setMag((distance - desired) * 0.05);
-                node.applyForce(force);
-                child.applyForce(p5.Vector.mult(force, -1));
-            }
+        const center = p.createVector(
+            (minX + maxX) / 2,
+            (minY + maxY) / 2,
+            (minZ + maxZ) / 2
+        );
+
+        const halfSize = Math.max(
+            maxX - minX,
+            maxY - minY,
+            maxZ - minZ
+        ) / 2 + 1;
+
+        // build octree
+        const tree = new Octree(center, halfSize, p);
+        for (const n of graphNodes) {
+            tree.insert(n);
+        }
+        tree.computeMass();
+
+        // apply repulsion to all nodes
+        for (const n of graphNodes) {
+            tree.applyForce(n, THETA, BH_K);
+            if (centerAttraction) n.applyForce(n.position.copy().mult(-.01 / graphNodes.length))
+        }
+
+        // update position of all nodes
+        for (const node of graphNodes) {
+            node.update(fastPhysics ? speedSlider.value : 1);
         }
 
         // position camera
         if (trackingCamera) {
-            trackingVector.lerp(-lastNode.position.x, -lastNode.position.y, -lastNode.position.z, .05)
-
+            trackingVector.lerp(-lastNode.position.x, -lastNode.position.y, -lastNode.position.z, .1)
             p.translate(...trackingVector.array());
         } else {
             let x = 0, y = 0, z = 0;
@@ -75,47 +189,128 @@ const sketch = (p) => {
                 y += n.position.y
                 z += n.position.z
             }
-            p.translate(-x / graphNodes.length, -y / graphNodes.length, -z / graphNodes.length)
+            let c = p._renderer._curCamera
+            p.rotate(p.millis() / 30000, [0, 1, 0])
+
+            p.translate(-x / graphNodes.length, -y / graphNodes.length, -z / graphNodes.length);
         }
+        rootNode.position.mult(.99) // always bring root node to world center
 
 
+        // visit each node, draw it, for each of its children, calculate a spring link force for next frame and draw the link
+        let springForce = fastPhysics ? 0.01 : .01
+        p.beginShape(p.LINES)
+        p.stroke(255)
+        for (let node of graphNodes) {
+            p.push()
+            p.noStroke();
+            p.fill(288 * node.score / 51, 50, 100)
+            p.translate(...node.position.array())
+            p.sphere(5, 4, 4)
+            p.pop()
 
-        // --- update & draw other nodes ---
-        for (const node of graphNodes) {
-            node.update();
-            node.draw(p, node == lastNode);
+
+            const nx = node.position.x;
+            const ny = node.position.y;
+            const nz = node.position.z;
+            for (let child of node.children) {
+                const cx = child.position.x;
+                const cy = child.position.y;
+                const cz = child.position.z;
+
+                let dx = cx - nx;
+                let dy = cy - ny;
+                let dz = cz - nz;
+
+                let dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+                let desired = node.children.length > 2 ? 10 : 1;
+                let f = (dist - desired) * 0.9 * springForce / dist;
+
+                dx *= f; dy *= f; dz *= f;
+
+                node.acceleration.x += dx;
+                node.acceleration.y += dy;
+                node.acceleration.z += dz;
+
+                child.acceleration.x -= dx;
+                child.acceleration.y -= dy;
+                child.acceleration.z -= dz;
+
+                p.vertex(nx, ny, nz);
+                p.vertex(cx, cy, cz);
+            }
         }
+        p.endShape()
 
         // updadte info label
-        document.getElementById('node-label').innerHTML =
-            `discovered nodes: ${Object.keys(visitedSet).length}<br>
-             showing: ${graphNodes.length}<br>
-             explore budget: ${autoAllowance}
+        if (p.frameCount % 10 == 0) {
+            nodeInfoLabl.innerHTML =
+                `${fastPhysics ? speedSlider.value : 1}x sim speed<br>-<br>
+                 ${graphNodes.length} shown of <br>
+                  ${Object.keys(visitedSet).length} node(s)<br>
+              fps: ${Math.round(p.frameRate())}<br>
+              <br>-<br>
+             explore budget: ${autoAllowance}<br>
+           
            `;
+        }
 
         // automatically explore the tree
         if (autoAllowance > 0) {
             autoAllowance--
 
+            while (fastMode && autoAllowance && lastNode.potentialMoves.length) {
+                autoAllowance--
+                p.progressNode(lastNode, lastNode.potentialMoves.shift());
+            }
+
             if (lastNode.potentialMoves.length) {
                 p.progressNode(lastNode, lastNode.potentialMoves.shift());
-            } else if (allowOddMoves && lastNode.oddMoves.length) {
+                return;
+            } else if (lastNode.oddMoves.length) {
                 p.progressNode(lastNode, lastNode.oddMoves.shift());
-            } else if (lastNode.parent != null) {
-                // if move can't be made, traverse backwards and undo counter decrement
-                lastNode = lastNode.parent;
-                autoAllowance++
-            } else {
-                // if we've hit root node, attempt to find any move
-                for (const key in visitedSet) {
-                    if (visitedSet[key].potentialMoves.length || (allowOddMoves && visitedSet[key].oddMoves.length)) {
-                        lastNode = visitedSet[key]
-                        return;
-                    }
+                return;
+            }
+            for (const key of Object.keys(visitedSet).reverse()) {
+                if (visitedSet[key].potentialMoves.length) {
+                    p.progressNode(visitedSet[key], visitedSet[key].potentialMoves.shift());
+                    return;
+                } else if (visitedSet[key].oddMoves.length) {
+                    p.progressNode(visitedSet[key], visitedSet[key].oddMoves.shift());
+                    return;
+                }
+            }
+        } else {
+            automateButton.classList.remove('toggled')
+        }
+    }
+
+    p.getBestUnfinishedNode = () => {
+        let maxScore = -99;
+        let maxNode = rootNode;
+        for (const g of graphNodes) {
+            if (g.score > maxScore) {
+                maxScore = g.score;
+                if (g.potentialMoves.length || g.oddMoves.length) {
+                    maxNode = g;
                 }
             }
         }
-    };
+        if (maxNode.potentialMoves.length || maxNode.oddMoves.length) {
+            return maxNode;
+        } else {
+            for (const key in visitedSet) {
+                if (visitedSet[key].potentialMoves.length || (allowOddMoves && visitedSet[key].oddMoves.length)) {
+                    return visitedSet[key];
+                }
+            }
+        }
+
+        // if we get here, the statespace is fully explored, kill automation for safety
+        autoAllowance = 0;
+        return false;
+    }
 
     p.keyPressed = () => {
         switch (p.key) {
@@ -124,7 +319,7 @@ const sketch = (p) => {
                 p.playFromNode(rootNode);
                 break;
             case 'e':
-                if (winNode) p.playFromNode(winNode);
+                p.playFromNode(p.getBestUnfinishedNode());
                 break;
             case 'b':
                 for (const key in visitedSet) {
@@ -141,14 +336,17 @@ const sketch = (p) => {
 
             // automation
             case 'a':
-                autoAllowance += 100;
+                autoAllowance += 500;
+                automateButton.classList.add('toggled')
                 break;
-
             case 's':
                 autoAllowance += 1;
                 break;
             case 'q':
                 autoAllowance = 0;
+                break;
+            case 'm':
+                fastMode = !fastMode;
                 break;
 
             // node graph simulation
@@ -162,6 +360,9 @@ const sketch = (p) => {
                     graphNodes.push(visitedSet[key]);
                 }
                 break;
+            case 'x':
+                centerAttraction = !centerAttraction
+                break;
 
             case 'w':
                 let scale = graphNodes[graphNodes.length - 1].position.mag() / 2;
@@ -173,11 +374,15 @@ const sketch = (p) => {
             // camera
             case 'c':
                 trackingCamera = !trackingCamera;
-                if (trackingCamera) trackingVector = lastNode.position.copy().mult(-1);
+                if (trackingCamera) {
+                    trackingVector = lastNode.position.copy().mult(-1);
+                    cameraButton.classList.add('toggled')
+                } else {
+                    cameraButton.classList.remove('toggled')
+                }
                 break;
         }
     };
-
 
     p.playFromNode = (node) => {
         node.optionsToHTML(optionsContainer, p.progressNode)
@@ -196,12 +401,12 @@ const sketch = (p) => {
         } else {
             let newNode = new Node(p, newBoard, node)
             node.children.push(newNode);
-            graphNodes.push(newNode)
+            if (!fastMode) graphNodes.push(newNode)
             visitedSet[newBoard.hashString()] = newNode;
             p.playFromNode(newNode)
             if (newBoard.inWinState()) {
                 autoAllowance = 0;
-                winNode = newNode;
+                // winNode = newNode;
             }
         }
     }
@@ -233,7 +438,7 @@ class Node {
 
         // --- 3D graph physics fields ---
         this.position = parent
-            ? p.createVector().add(parent.position).add(new p5.Vector.random3D().mult(20))
+            ? parent.position.copy().add(new p5.Vector.random3D().setMag(10))
             : p.createVector(0, 0, 0);
 
         if (parent && parent.parent) {
@@ -250,42 +455,19 @@ class Node {
         this.acceleration.add(force);
     }
 
-    update() {
+    update(crankFactor = 1) {
         this.velocity.add(this.acceleration);
-        this.velocity.mult(0.95);   // damping
-        if (this.velocity.magSq() > 400) this.velocity.setMag(20)
-        this.position.add(this.velocity);
+        if (this.velocity.magSq() > 400) this.velocity.setMag(20); // speed limit
+        let vcopy = this.velocity.mult(0.9).copy();   // damping
+        vcopy.x *= crankFactor;
+        vcopy.y *= crankFactor;
+        vcopy.z *= crankFactor;
+        this.position.add(vcopy);
         this.acceleration.mult(0);
-    }
-
-    draw(p, highlight = false) {
-        // draw node
-        p.push();
-        p.translate(this.position.x, this.position.y, this.position.z);
-        p.noStroke();
-        if (highlight) { p.fill(255) } else {
-            p.colorMode(p.HSB)
-            p.fill(288 * this.score / 52, 50, 100);
-        }
-
-        if (this.score >= 52) { p.sphere(10); } else { p.sphere(5); }
-        p.pop();
-
-        // draw edges to children
-        p.stroke(200);
-        for (const child of this.children) {
-            p.line(
-                this.position.x, this.position.y, this.position.z,
-                child.position.x, child.position.y, child.position.z
-            );
-
-        }
     }
 
     optionsToHTML(element, handlerFn) {
         element.innerHTML = '';
-
-
         for (const move of this.allMoves) {
             const option = document.createElement('p');
             option.classList.add('option');
@@ -343,13 +525,3 @@ class Node {
 
 // run sketch
 new p5(sketch)
-
-
-
-
-
-
-
-
-
-

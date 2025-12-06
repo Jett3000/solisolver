@@ -283,7 +283,7 @@ export class Board {
             element.appendChild(span);
             span = document.createElement('span')
         });
-        element.innerHTML += '<br>'
+        element.innerHTML += '<br>-<br>'
 
 
         // ----- Draw Pile / Deck Slot -----
@@ -312,8 +312,6 @@ export class Board {
                 let span = document.createElement('span')
                 if (card == undefined) {
                     span.innerHTML = '&nbsp&nbsp&nbsp&nbsp&nbsp';
-                } else if (card == -1) {
-                    span.innerHTML = 'F S&nbsp&nbsp'
                 } else {
                     span.innerHTML = cardToString(card, false) + '&nbsp&nbsp'
                 }
@@ -333,7 +331,7 @@ export class Board {
 
 // card helpers
 function cardToString(cardId, addTerminalColor = true) {
-    if (cardId < 0) return cardId === -1 ? "FS" : "--"; // empty or invalid
+    if (cardId < 0) return cardId === -1 ? "F S" : "--"; // empty or invalid
     const suits = ["♠", "♦", "♣", "♥"]
     const rank = cardRank(cardId);
     const suit = suits[cardSuit(cardId)];
