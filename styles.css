@@ -1,6 +1,7 @@
 /* General text styling */
 p {
     font-family: 'Courier New', Courier, monospace;
+    user-select: none;
 }
 
 span {
@@ -41,6 +42,7 @@ body {
     width: 100vw;
     height: 100vh;
     overflow: hidden;
+    background: black;
 }
 
 #canvas-container {
@@ -58,6 +60,20 @@ body {
     z-index: 10;
     color: white;
     user-select: none;
+    min-width: 35ch;
+}
+
+#title {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -200%);
+    color: clear;
+    z-index: 10;
+    font-size: 4rem;
+    font-style: italic;
+    transition: color .75s;
+    text-align: center;
 }
 
 #button-container {
@@ -67,7 +83,21 @@ body {
     z-index: 10;
     color: white;
     user-select: none;
+    width: 200px;
     /* text-align: center; */
+}
+
+.button-pair {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    gap: 12px;
+}
+
+.button-pair>* {
+    flex-grow: 1;
+    text-align: center;
+    margin-bottom: 0px;
 }
 
 #node-label {
@@ -82,6 +112,55 @@ body {
     z-index: 10;
     color: white;
     user-select: none;
+}
+
+#credit-line {
+    position: absolute;
+    bottom: 0px;
+    right: 40px;
+    padding: 12;
+    color: white;
+}
+
+a {
+    color: #f8c8dc;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+    color: rgb(255, 20, 20)
+}
+
+/* mobile area */
+@media screen and (max-width: 768px) {
+
+    #node-label,
+    #options-container,
+    #button-container {
+        display: none;
+    }
+
+    #board-display,
+    #credit-line {
+        left: 50%;
+        transform: translate(-50%, 0%);
+    }
+
+    #credit-line {
+        min-width: 85vw;
+        text-align: center;
+        transform: translate(-50%, -40%);
+    }
+
+    #title {
+        transform: translate(-50%, 20%);
+    }
+
+    html,
+    body {
+        overflow-y: scroll;
+    }
 }
 
 /* stupid */

@@ -10,6 +10,7 @@ export class Octree {
         this.mass = 0;                           // aggregated mass
         this.com = p.createVector()    // center of mass
         this.p = p;                              // optional p5 instance
+        this.isLeaf = true;
 
 
         // holder vectors to avoid pointless initializations
@@ -34,7 +35,7 @@ export class Octree {
 
     // insert payload with .position
     insert(payload) {
-        if (!this.point && this.children.every(c => c === null)) {
+        if (!this.point && this.isLeaf) {
             this.point = payload;
             return;
         }
@@ -70,7 +71,7 @@ export class Octree {
                 (idx & 4 ? 0.5 : -0.5) * this.halfSize
             );
 
-            const childCenter = this._add(this.center, offset);
+            const childCenter = this.center.copy().add(offset);
             this.children[idx] = new Octree(childCenter, hs, this.p);
         }
 
@@ -78,6 +79,7 @@ export class Octree {
     }
 
     subdivide() {
+        this.isLeaf = false;
         for (let i = 0; i < 8; i++) this.children[i] = null;
     }
 
@@ -97,10 +99,9 @@ export class Octree {
             if (!c) continue;
             m += c.computeMass();
             this.com.add(c.com.x * c.mass, c.com.y * c.mass, c.com.z * c.mass);
-            // this._addInPlace(this.com, this._mult(c.com, c.mass));
         }
 
-        if (m > 0) this._divInPlace(this.com, m);
+        if (m > 0) this.com.div(m)
         this.mass = m;
         return m;
     }
@@ -108,7 +109,7 @@ export class Octree {
     // barnes–hut force on a target (repulsive)
     applyForce(target, theta, k) {
         if (this.mass === 0) return;
-        if (this.point === target && this.children.every(c => c === null)) return;
+        if (this.point === target && this.isLeaf) return;
 
         const dir = this.dirVector.set(this.com).sub(target.position);
         const dist = Math.max(1e-2, dir.mag());
@@ -116,34 +117,12 @@ export class Octree {
 
         if ((s / dist) < theta || this.children.every(c => c === null)) {
             const strength = (k * this.mass) / (dist * dist);
-            const f = dir.copy().setMag(strength).mult(-1)
+            const f = dir.setMag(strength).mult(-1)
             target.applyForce(f);
         } else {
             for (const c of this.children) {
                 if (c) c.applyForce(target, theta, k);
             }
         }
-    }
-
-    // ---------- vector helpers (p5 optional) ----------
-
-
-
-    _set(a, b) { a.x = b.x; a.y = b.y; a.z = b.z; return a; }
-    _add(a, b) { return this.p.createVector(a.x + b.x, a.y + b.y, a.z + b.z); }
-    _addInPlace(a, b) { a.x += b.x; a.y += b.y; a.z += b.z; return a; }
-    _sub(a, b) { return this.p.createVector(a.x - b.x, a.y - b.y, a.z - b.z); }
-    _mult(a, s) { return this.p.createVector(a.x * s, a.y * s, a.z * s); }
-    _divInPlace(a, s) { a.x /= s; a.y /= s; a.z /= s; return a; }
-
-    _mag(v) {
-        return Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-    }
-
-    _setMag(v, m) {
-        const len = this._mag(v) || 1;
-        const s = m / len;
-        v.x *= s; v.y *= s; v.z *= s;
-        return v;
     }
 }

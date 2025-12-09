@@ -3,16 +3,25 @@ import { Board } from "./board.js";
 import { Octree } from "./octree.js";
 
 
+// text displays
 var boardDisplay = document.getElementById('board-display')
 var optionsContainer = document.getElementById('options-container')
-var speedSlider = document.getElementById('speed-slider')
-var fastPhysicsButton = document.getElementById('fast-physics');
-var cameraButton = document.getElementById('toggle-camera')
-var bestNodeButton = document.getElementById('hs')
-var backtrackButton = document.getElementById('df')
-var oldestButton = document.getElementById('old')
 var nodeInfoLabl = document.getElementById('node-label')
+var titleElt = document.getElementById('title')
+
+// ui controls
+var dfsButton = document.getElementById('dfs-button')
+var bfsButton = document.getElementById('bfs-button')
+var cameraButton = document.getElementById('toggle-camera')
 var automateButton = document.getElementById('automate-button');
+var fastPhysicsButton = document.getElementById('fast-physics');
+var speedSlider = document.getElementById('speed-slider')
+var backtackingButton = document.getElementById('backtracking')
+
+// optimized memory
+var globalTempVec;
+
+
 
 const sketch = (p) => {
     // initialize graph
@@ -22,6 +31,7 @@ const sketch = (p) => {
     graphNodes.push(rootNode);
     var visitedSet = {};
     visitedSet[rootNode.board.hashString()] = rootNode;
+    var octree;
     // initialize sketch variables
     var autoAllowance = 0;
     var allowOddMoves = true;
@@ -31,63 +41,37 @@ const sketch = (p) => {
     var fastMode = false;
     var fastPhysics = false;
     var centerAttraction = true;
-    var searchBacktrack = false;
-    var searchBestNode = true;
-    var searchOldest = false;
+    var searchDFS = true;
+    var backtracking = true;
+    var orbitZoomVal = 0.07;
 
-    p.removeButtonClasses = () => {
-        bestNodeButton.classList.remove('toggled')
-        backtrackButton.classList.remove('toggled')
-        oldestButton.classList.remove('toggled')
+    backtackingButton.onclick = () => {
+        backtracking = !backtracking;
+        if (backtracking) {
+            backtackingButton.classList.add('toggled')
+        } else {
+            backtackingButton.classList.remove('toggled')
+        }
+    }
+
+    dfsButton.onclick = () => {
+        searchDFS = true;
+        dfsButton.classList.add('toggled')
+        bfsButton.classList.remove('toggled')
+    }
+    bfsButton.onclick = () => {
+        searchDFS = false;
+        bfsButton.classList.add('toggled')
+        dfsButton.classList.remove('toggled')
     }
 
     automateButton.onclick = () => {
         if (autoAllowance < 1) {
             autoAllowance += 500;
             automateButton.classList.add('toggled')
+            titleElt.style.color = "#00000000"
         } else {
             autoAllowance = 0;
-        }
-    }
-
-    bestNodeButton.onclick = () => {
-        searchBestNode = !searchBestNode
-        if (searchBestNode) {
-            p.removeButtonClasses();
-            searchBacktrack = false;
-            searchOldest = false;
-            bestNodeButton.classList.add('toggled')
-        } else {
-            if (!(searchBacktrack || searchOldest)) {
-                searchBestNode = true //force on, can only switch modes not turn off
-            }
-        }
-    }
-
-    backtrackButton.onclick = () => {
-        searchBacktrack = !searchBacktrack
-        if (searchBacktrack) {
-            p.removeButtonClasses();
-            searchBestNode = false;
-            searchOldest = false;
-            backtrackButton.classList.add('toggled')
-        } else {
-            if (!(searchBestNode || searchOldest)) {
-                searchBacktrack = true //force on, can only switch modes not turn off
-            }
-        }
-    }
-    oldestButton.onclick = () => {
-        searchOldest = !searchOldest
-        if (searchOldest) {
-            p.removeButtonClasses();
-            searchBestNode = false;
-            searchBacktrack = false;
-            oldestButton.classList.add('toggled')
-        } else {
-            if (!(searchBacktrack || searchBestNode)) {
-                searchOldest = true //force on, can only switch modes not turn off
-            }
         }
     }
 
@@ -116,14 +100,33 @@ const sketch = (p) => {
     p.setup = () => {
         let c = p.createCanvas(p.windowWidth, p.windowHeight, p.WEBGL);
         c.parent('canvas-container')
+        document.getElementById('canvas-container').onclick = () => { titleElt.style.color = "#00000000" }
+
+        if (p.windowWidth < 768) {
+            titleElt.innerHTML = `Soli State Drive<br>-<br>
+            tap to explore the state space`
+            titleElt.style.fontSize = "1.4rem"
+            titleElt.style.minWidth = '16ch'
+
+            document.getElementById('canvas-container').addEventListener('touchstart', (e) => {
+                if (autoAllowance < 1000) {
+                    autoAllowance += 500;
+                    titleElt.style.color = '#00000000'
+                }
+            });
+            document.getElementById('canvas-container').addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault() }, false);
+
+            document.getElementById('credit-line').innerHTML = document.getElementById('credit-line').innerHTML.replaceAll('|', "<br>-<br>");
+        }
+        titleElt.style.color = "white"
+
         p.colorMode(p.HSB)
         p.noFill()
         p.background(0);
 
+        globalTempVec = p.createVector();
         trackingVector = rootNode.position.copy()
         p.playFromNode(rootNode);
-
-        console.dir(p._renderer)
     };
 
     p.windowResized = () => {
@@ -132,7 +135,7 @@ const sketch = (p) => {
 
     p.draw = () => {
         p.background(0);
-        p.orbitControl(1, 1, 0.05);
+        p.orbitControl(1, 1, orbitZoomVal, { disableTouchActions: false });
 
         // --- repulsion ---
         // barnes–hut repulsion
@@ -160,23 +163,31 @@ const sketch = (p) => {
             maxZ - minZ
         ) / 2 + 1;
 
+
         // build octree
-        const tree = new Octree(center, halfSize, p);
-        for (const n of graphNodes) {
-            tree.insert(n);
+        if ((p.frameCount - 1) % 10 == 0) {
+            octree = new Octree(center, halfSize, p);
+            for (const n of graphNodes) {
+                octree.insert(n);
+            }
+
         }
-        tree.computeMass();
+
+        octree.computeMass();
 
         // apply repulsion to all nodes
+        let factor = -0.001 / Math.sqrt(graphNodes.length);
         for (const n of graphNodes) {
-            tree.applyForce(n, THETA, BH_K);
-            if (centerAttraction) n.applyForce(n.position.copy().mult(-.01 / graphNodes.length))
+            octree.applyForce(n, THETA, BH_K);
+            if (centerAttraction) n.applyForce(globalTempVec.set(n.position).mult(factor));
         }
 
         // update position of all nodes
         for (const node of graphNodes) {
             node.update(fastPhysics ? speedSlider.value : 1);
         }
+        p.scale(Math.min(1, p.width / Math.sqrt(Math.pow(maxX - minX, 2) + Math.pow(maxY - minY, 2) + Math.pow(maxZ - minZ, 2))));
+
 
         // position camera
         if (trackingCamera) {
@@ -199,8 +210,9 @@ const sketch = (p) => {
 
         // visit each node, draw it, for each of its children, calculate a spring link force for next frame and draw the link
         let springForce = fastPhysics ? 0.01 : .01
+
         p.beginShape(p.LINES)
-        p.stroke(255)
+        p.stroke(255, 0.5)
         for (let node of graphNodes) {
             p.push()
             p.noStroke();
@@ -223,7 +235,6 @@ const sketch = (p) => {
                 let dz = cz - nz;
 
                 let dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
                 let desired = node.children.length > 2 ? 10 : 1;
                 let f = (dist - desired) * 0.9 * springForce / dist;
 
@@ -249,10 +260,8 @@ const sketch = (p) => {
                 `${fastPhysics ? speedSlider.value : 1}x sim speed<br>-<br>
                  ${graphNodes.length} shown of <br>
                   ${Object.keys(visitedSet).length} node(s)<br>
-              fps: ${Math.round(p.frameRate())}<br>
-              <br>-<br>
+              fps: ${Math.round(p.frameRate())}<br>-<br>
              explore budget: ${autoAllowance}<br>
-           
            `;
         }
 
@@ -272,18 +281,30 @@ const sketch = (p) => {
                 p.progressNode(lastNode, lastNode.oddMoves.shift());
                 return;
             }
-            for (const key of Object.keys(visitedSet).reverse()) {
-                if (visitedSet[key].potentialMoves.length) {
-                    p.progressNode(visitedSet[key], visitedSet[key].potentialMoves.shift());
-                    return;
-                } else if (visitedSet[key].oddMoves.length) {
-                    p.progressNode(visitedSet[key], visitedSet[key].oddMoves.shift());
-                    return;
-                }
+            if (backtracking && lastNode.parent) {
+                lastNode = lastNode.parent;
+                autoAllowance++;
+                return;
             }
+            p.playFromNode(p.getNextNode())
         } else {
             automateButton.classList.remove('toggled')
         }
+    }
+
+    p.getNextNode = () => {
+        let keys = searchDFS ? Object.keys(visitedSet).reverse() : Object.keys(visitedSet);
+        let oddNode = undefined;
+        for (const key of keys) {
+            if (visitedSet[key].potentialMoves.length || visitedSet[key].oddMoves.length) {
+                return visitedSet[key]
+            }
+        }
+
+
+        // if we get here, the statespace is fully explored, kill automation for safety
+        autoAllowance = 0;
+        return false;
     }
 
     p.getBestUnfinishedNode = () => {
@@ -338,9 +359,11 @@ const sketch = (p) => {
             case 'a':
                 autoAllowance += 500;
                 automateButton.classList.add('toggled')
+                titleElt.style.color = "#00000000"
                 break;
             case 's':
                 autoAllowance += 1;
+                titleElt.style.color = "#00000000"
                 break;
             case 'q':
                 autoAllowance = 0;
@@ -355,10 +378,7 @@ const sketch = (p) => {
                 break;
 
             case 'f':
-                graphNodes = [];
-                for (const key in visitedSet) {
-                    graphNodes.push(visitedSet[key]);
-                }
+                fastPhysicsButton.onclick();
                 break;
             case 'x':
                 centerAttraction = !centerAttraction
@@ -385,6 +405,7 @@ const sketch = (p) => {
     };
 
     p.playFromNode = (node) => {
+        if (!node) return;
         node.optionsToHTML(optionsContainer, p.progressNode)
         node.board.toHTML(boardDisplay)
         lastNode = node;
@@ -406,7 +427,6 @@ const sketch = (p) => {
             p.playFromNode(newNode)
             if (newBoard.inWinState()) {
                 autoAllowance = 0;
-                // winNode = newNode;
             }
         }
     }
@@ -441,9 +461,9 @@ class Node {
             ? parent.position.copy().add(new p5.Vector.random3D().setMag(10))
             : p.createVector(0, 0, 0);
 
-        if (parent && parent.parent) {
-            let dir = p.createVector().add(parent.position).sub(parent.parent.position).setMag(20);
-            this.position = p.createVector().add(parent.position).add(dir);
+        if (parent && parent.parent && parent.children.length < 1) {
+            globalTempVec.set(parent.position).sub(parent.parent.position).setMag(20);
+            this.position = p.createVector().add(parent.position).add(globalTempVec);
         }
 
         this.velocity = p.createVector(0, 0, 0);
@@ -458,11 +478,11 @@ class Node {
     update(crankFactor = 1) {
         this.velocity.add(this.acceleration);
         if (this.velocity.magSq() > 400) this.velocity.setMag(20); // speed limit
-        let vcopy = this.velocity.mult(0.9).copy();   // damping
-        vcopy.x *= crankFactor;
-        vcopy.y *= crankFactor;
-        vcopy.z *= crankFactor;
-        this.position.add(vcopy);
+        globalTempVec.set(this.velocity.mult(0.9))
+        globalTempVec.x *= crankFactor;
+        globalTempVec.y *= crankFactor;
+        globalTempVec.z *= crankFactor;
+        this.position.add(globalTempVec);
         this.acceleration.mult(0);
     }
 
