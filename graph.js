@@ -17,6 +17,7 @@ var automateButton = document.getElementById('automate-button');
 var fastPhysicsButton = document.getElementById('fast-physics');
 var speedSlider = document.getElementById('speed-slider')
 var backtackingButton = document.getElementById('backtracking')
+var newGameButton = document.getElementById('new-game')
 
 // optimized memory
 var globalTempVec;
@@ -43,7 +44,24 @@ const sketch = (p) => {
     var centerAttraction = true;
     var searchDFS = true;
     var backtracking = true;
-    var orbitZoomVal = 0.07;
+    var scaleTarget;
+    var drawPoints = false;
+    var buildTreeFlag = false;
+
+
+    newGameButton.onclick = (e) => {
+        visitedSet = {};
+        graphNodes = [];
+        initBoard = new Board();
+        rootNode = new Node(p, initBoard);
+        graphNodes.push(rootNode);
+        visitedSet[rootNode.board.hashString()] = rootNode;
+
+        buildTreeFlag = true;
+        trackingVector = rootNode.position.copy();
+        p.playFromNode(rootNode);
+        autoAllowance = -500 // dumb hack but negates the automation canvas-conatiner onclick
+    }
 
     backtackingButton.onclick = () => {
         backtracking = !backtracking;
@@ -98,44 +116,63 @@ const sketch = (p) => {
     }
 
     p.setup = () => {
-        let c = p.createCanvas(p.windowWidth, p.windowHeight, p.WEBGL);
-        c.parent('canvas-container')
-        document.getElementById('canvas-container').onclick = () => { titleElt.style.color = "#00000000" }
+        const c = p.createCanvas(p.windowWidth, p.windowHeight, p.WEBGL);
 
-        if (p.windowWidth < 768) {
-            titleElt.innerHTML = `Soli State Drive<br>-<br>
-            tap to explore the state space`
-            titleElt.style.fontSize = "1.4rem"
-            titleElt.style.minWidth = '16ch'
-
-            document.getElementById('canvas-container').addEventListener('touchstart', (e) => {
-                if (autoAllowance < 1000) {
-                    autoAllowance += 500;
-                    titleElt.style.color = '#00000000'
-                }
-            });
-            document.getElementById('canvas-container').addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault() }, false);
-
-            document.getElementById('credit-line').innerHTML = document.getElementById('credit-line').innerHTML.replaceAll('|', "<br>-<br>");
-        }
-        titleElt.style.color = "white"
-
-        p.colorMode(p.HSB)
-        p.noFill()
+        p.colorMode(p.HSB);
+        p.noFill();
         p.background(0);
 
+        const canvasContainer = document.getElementById('canvas-container');
+        c.parent('canvas-container');
+        canvasContainer.onclick = (e) => {
+            titleElt.style.color = "#00000000";
+            if (graphNodes.length < 2) autoAllowance += 500;
+        };
+
+        if (p.windowWidth < 768) {
+            drawPoints = true;
+
+            titleElt.innerHTML = `Soli State Drive<br>-<br>
+            tap to explore the state space`;
+            titleElt.style.fontSize = "1.4rem";
+            titleElt.style.minWidth = "16ch";
+
+            canvasContainer.addEventListener('touchstart', () => {
+                if (autoAllowance < 1000) {
+                    autoAllowance += 500;
+                    titleElt.style.color = "#00000000";
+                }
+            });
+            const creditLine = document.getElementById('credit-line');
+            creditLine.innerHTML = creditLine.innerHTML.replaceAll('|', "<br>-<br>");
+
+            if (!p.getItem('mobileAlert')) {
+                alert('come back on a desktop for more features :)');
+                p.storeItem('mobileAlert', true);
+            }
+        }
+
+        // fade in ui
+        for (let elt of Array.from(document.getElementsByClassName('clear-text'))) {
+            elt.classList.remove('clear-text')
+        }
+
+        scaleTarget = Math.min(p.width, p.height) * 1.2;
+
         globalTempVec = p.createVector();
-        trackingVector = rootNode.position.copy()
+        trackingVector = rootNode.position.copy();
         p.playFromNode(rootNode);
     };
 
+
     p.windowResized = () => {
         p.resizeCanvas(p.windowWidth, p.windowHeight)
+        scaleTarget = Math.min(p.width, p.height) * 1.1;
     }
 
     p.draw = () => {
         p.background(0);
-        p.orbitControl(1, 1, orbitZoomVal, { disableTouchActions: false });
+        p.orbitControl(1, 1, .07);
 
         // --- repulsion ---
         // barnes–hut repulsion
@@ -165,12 +202,12 @@ const sketch = (p) => {
 
 
         // build octree
-        if ((p.frameCount - 1) % 10 == 0) {
+        if (buildTreeFlag || (p.frameCount - 1) % 10 == 0) {
             octree = new Octree(center, halfSize, p);
             for (const n of graphNodes) {
                 octree.insert(n);
             }
-
+            buildTreeFlag = false;
         }
 
         octree.computeMass();
@@ -186,8 +223,9 @@ const sketch = (p) => {
         for (const node of graphNodes) {
             node.update(fastPhysics ? speedSlider.value : 1);
         }
-        p.scale(Math.min(1, p.width / Math.sqrt(Math.pow(maxX - minX, 2) + Math.pow(maxY - minY, 2) + Math.pow(maxZ - minZ, 2))));
 
+        // scale to keep nodes on screen
+        p.scale(Math.min(1, scaleTarget / Math.sqrt(Math.pow(maxX - minX, 2) + Math.pow(maxY - minY, 2) + Math.pow(maxZ - minZ, 2))));
 
         // position camera
         if (trackingCamera) {
@@ -215,12 +253,16 @@ const sketch = (p) => {
         p.stroke(255, 0.5)
         for (let node of graphNodes) {
             p.push()
-            p.noStroke();
-            p.fill(288 * node.score / 51, 50, 100)
             p.translate(...node.position.array())
-            p.sphere(5, 4, 4)
+            if (drawPoints) {
+                p.stroke(288 * node.score / 51, 50, 100)
+                p.point(0, 0, 0)
+            } else {
+                p.noStroke();
+                p.fill(288 * node.score / 51, 50, 100)
+                p.sphere(5, 4, 4)
+            }
             p.pop()
-
 
             const nx = node.position.x;
             const ny = node.position.y;
@@ -257,10 +299,9 @@ const sketch = (p) => {
         // updadte info label
         if (p.frameCount % 10 == 0) {
             nodeInfoLabl.innerHTML =
-                `${fastPhysics ? speedSlider.value : 1}x sim speed<br>-<br>
-                 ${graphNodes.length} shown of <br>
-                  ${Object.keys(visitedSet).length} node(s)<br>
-              fps: ${Math.round(p.frameRate())}<br>-<br>
+                `${fastPhysics ? speedSlider.value : 1}x sim speed<br>————————<br>
+                 ${graphNodes.length} node${graphNodes.length <= 1 ? '' : 's'}<br>
+              fps: ${Math.round(p.frameRate())}<br>————————<br>
              explore budget: ${autoAllowance}<br>
            `;
         }
@@ -521,6 +562,7 @@ class Node {
                 } else {
                     this.oddMoves.splice(this.oddMoves.indexOf(move), 1)
                 }
+                return false;
             }
             element.appendChild(option);
         };

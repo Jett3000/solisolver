@@ -17,7 +17,7 @@
 
 
   <div id="canvas-container">
-    <p id="title">Soli State Drive</p>
+    <p class="clear-text" id="title">Soli State Drive</p>
     <p id="board-display"></p>
     <div id="options-container"></div>
     <div id="button-container">
@@ -26,15 +26,18 @@
         <p class="button" id="bfs-button">BFS</p>
       </div>
       <p class="button toggled" id="backtracking" style="text-align: center;">with backtracking</p>
-      <p>-</p>
+      <p>————————</p>
       <p class="button" id="toggle-camera">c | chase camera</p>
       <p class="button" id="automate-button">a | automate +500</p>
       <p class="button" id="fast-physics">f | fast physics</p>
       <input type="range" id="speed-slider" min="1.1" max="20" value="10" step="0.1" style="display: none;"></input>
       <p id="node-label">Node Counter</p>
+      <p class="button" id="new-game">n | new game</p>
     </div>
-    <p id="credit-line"><a href="https://jett.codes">about soli state drive</a> | <a href="https://jett.codes">created
-        by Jett</a> </p>
+    <p class="clear-text" id="credit-line">
+      <a class="clear-text" href="https: //jett.codes">about soli state drive</a> |
+      <a class="clear-text" href="https://jett.codes">created by Jett</a>
+    </p>
     <!-- p5js canvas will be placed here by script -->
   </div>
 

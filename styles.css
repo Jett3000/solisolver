@@ -1,46 +1,72 @@
-/* General text styling */
+/* ===============================
+   General text styling
+================================= */
+p,
+a {
+    transition: color .75s;
+}
+
+.clear-text {
+    color: #00000000 !important;
+}
+
 p {
-    font-family: 'Courier New', Courier, monospace;
-    user-select: none;
+    font-family: "Courier New", Courier, monospace;
+    user-select: none !important;
 }
 
 span {
     color: white;
 }
 
+a {
+    color: #f8c8dc;
+    text-decoration: none;
+}
+
+a:hover {
+    color: rgb(255, 20, 20);
+    text-decoration: underline;
+}
+
+/* ===============================
+   Buttons & options
+================================= */
 .button {
-    border: 1px white solid;
+    border: 1px solid white;
     padding: 12px;
     border-radius: 8px;
     cursor: pointer;
 }
 
 .button:hover {
-    backdrop-filter: invert(.1);
+    backdrop-filter: invert(0.1);
 }
 
 .toggled {
     background: rgba(255, 0, 0, 0.35);
-    color: rgb(255, 255, 255) !important;
+    color: white !important;
 }
 
 .option:hover {
+    color: white;
     cursor: pointer;
     text-decoration: underline;
-    color: white;
 }
 
 .explored {
     color: rgb(179, 179, 179);
 }
 
-/* page architecture */
+/* ===============================
+   Page architecture
+================================= */
 html,
 body {
-    margin: 0;
-    padding: 0;
     width: 100vw;
     height: 100vh;
+    margin: 0;
+    padding: 0;
     overflow: hidden;
     background: black;
 }
@@ -48,19 +74,22 @@ body {
 #canvas-container {
     position: relative;
     width: 100%;
-    height: 100%;
+    height: 100dvh;
     cursor: crosshair;
+    touch-action: none;
 }
 
-/* Overlays positioned relative to the container */
+/* ===============================
+   Overlays
+================================= */
 #board-display {
     position: absolute;
     top: 0;
     left: 40px;
     z-index: 10;
+    min-width: 35ch;
     color: white;
     user-select: none;
-    min-width: 35ch;
 }
 
 #title {
@@ -68,12 +97,12 @@ body {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -200%);
-    color: clear;
     z-index: 10;
     font-size: 4rem;
     font-style: italic;
-    transition: color .75s;
     text-align: center;
+    color: transparent;
+    color: white;
 }
 
 #button-container {
@@ -81,10 +110,9 @@ body {
     top: 0;
     right: 40px;
     z-index: 10;
+    width: 200px;
     color: white;
     user-select: none;
-    width: 200px;
-    /* text-align: center; */
 }
 
 .button-pair {
@@ -97,7 +125,7 @@ body {
 .button-pair>* {
     flex-grow: 1;
     text-align: center;
-    margin-bottom: 0px;
+    margin-bottom: 0;
 }
 
 #node-label {
@@ -107,7 +135,7 @@ body {
 #options-container {
     position: absolute;
     bottom: 0;
-    left: 040px;
+    left: 40px;
     padding: 12px;
     z-index: 10;
     color: white;
@@ -116,23 +144,15 @@ body {
 
 #credit-line {
     position: absolute;
-    bottom: 0px;
+    bottom: 0;
     right: 40px;
-    padding: 12;
+    padding: 12px;
     color: white;
 }
 
-a {
-    color: #f8c8dc;
-    text-decoration: none;
-}
-
-a:hover {
-    text-decoration: underline;
-    color: rgb(255, 20, 20)
-}
-
-/* mobile area */
+/* ===============================
+   Mobile layout
+================================= */
 @media screen and (max-width: 768px) {
 
     #node-label,
@@ -150,65 +170,47 @@ a:hover {
     #credit-line {
         min-width: 85vw;
         text-align: center;
-        transform: translate(-50%, -40%);
     }
 
     #title {
         transform: translate(-50%, 20%);
     }
 
-    html,
-    body {
-        overflow-y: scroll;
+    #board-display {
+        font-size: .9rem;
+        min-width: 36ch;
     }
 }
 
-/* stupid */
-/*********** Baseline, reset styles ***********/
+/* ===============================
+   Range slider reset & styling
+================================= */
 input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
-    background: transparent;
-    cursor: pointer;
-    width: 25rem;
-}
-
-/* Removes default focus */
-input[type="range"]:focus {
-    outline: none;
-}
-
-/*********** Baseline, reset styles ***********/
-input[type="range"] {
-    -webkit-appearance: none;
-    appearance: none;
-    background: transparent;
-    cursor: pointer;
     width: 200px;
+    background: transparent;
+    cursor: pointer;
 }
 
-/* Removes default focus */
 input[type="range"]:focus {
     outline: none;
 }
 
-/******** Chrome, Safari, Opera and Edge Chromium styles ********/
-/* slider track */
+/* Track */
 input[type="range"]::-webkit-slider-runnable-track {
-    background-color: #ffffff;
-    border-radius: 0rem;
     height: 0.2rem;
+    background-color: #ffffff;
+    border-radius: 0;
 }
 
-/* slider thumb */
+/* Thumb */
 input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    /* Override default look */
     appearance: none;
     margin-top: -6.4px;
-    /* Centers thumb on the track */
-    background-color: #ff0000;
-    border-radius: 0.5rem;
-    height: 1rem;
     width: 1rem;
+    height: 1rem;
+    background-color: rgb(240, 0, 0);
+    border-radius: 0.5rem;
 }
